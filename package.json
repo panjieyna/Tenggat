@@ -1,0 +1,25 @@
+{
+  "name": "tenggat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tenggat - pengelola tugas kuliah berbasis Vue 3 dan Bun",
+  "type": "module",
+  "scripts": {
+    "dev": "bunx --bun vite",
+    "build": "bunx --bun vite build",
+    "preview": "bunx --bun vite preview",
+    "test": "bunx --bun vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "vue": "^3.5.44"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vue/test-utils": "^2.5.1",
+    "happy-dom": "^21.0.3",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.5"
+  }
+}

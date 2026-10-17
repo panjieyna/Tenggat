@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import App from '../src/App.vue'
+import { useTasks } from '../src/composables/useTasks.js'
+
+beforeEach(() => {
+  window.localStorage.clear()
+  useTasks().clearAll()
+  useTasks().resetFilters()
+})
+
+describe('App (integrasi)', () => {
+  it('menampilkan keadaan kosong lalu memuat contoh data ke tiga kolom', async () => {
+    const w = mount(App, { attachTo: document.body })
+    expect(w.text()).toContain('Papan masih kosong')
+    await w.findAll('button').find((b) => b.text() === 'Muat contoh data').trigger('click')
+    expect(w.findAll('.column')).toHaveLength(3)
+    expect(w.findAll('.card')).toHaveLength(5)
+    expect(w.text()).toContain('melewati tenggat')
+    w.unmount()
+  })
+
+  it('alur lengkap: tambah tugas lewat formulir, geser kolom, hapus dengan konfirmasi', async () => {
+    const w = mount(App, { attachTo: document.body })
+    await w.findAll('button').find((b) => b.text() === 'Tambah tugas').trigger('click')
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const iso = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
+    await w.find('#f-title').setValue('Uji integrasi')
+    await w.find('#f-course').setValue('Rekayasa Perangkat Lunak')
+    await w.find('#f-deadline').setValue(iso)
+    await w.find('form.form').trigger('submit')
+    await flushPromises()
+    expect(w.findAll('.card')).toHaveLength(1)
+    expect(w.find('.column--todo').text()).toContain('Uji integrasi')
+    expect(w.find('.card__due').text()).toContain('Besok')
+
+    await w.find('[aria-label="Pindahkan ke kolom berikutnya"]').trigger('click')
+    expect(w.find('.column--doing').text()).toContain('Uji integrasi')
+
+    await w.findAll('.text-btn').find((b) => b.text() === 'Hapus').trigger('click')
+    expect(w.find('[role="dialog"]').text()).toContain('Hapus tugas?')
+    await w.find('.btn--danger').trigger('click')
+    expect(w.findAll('.card')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('filter pencarian menyaring kartu dan menampilkan pesan bila tidak ada hasil', async () => {
+    const store = useTasks()
+    store.loadSamples()
+    const w = mount(App, { attachTo: document.body })
+    await w.find('#q').setValue('proposal')
+    expect(w.findAll('.card')).toHaveLength(1)
+    await w.find('#q').setValue('zzz-tidak-ada')
+    expect(w.text()).toContain('Tidak ada tugas yang cocok')
+    w.unmount()
+  })
+})
