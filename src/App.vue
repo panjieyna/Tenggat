@@ -9,6 +9,7 @@ import SummaryPanel from './components/SummaryPanel.vue'
 import TaskColumn from './components/TaskColumn.vue'
 import TaskForm from './components/TaskForm.vue'
 
+const props = defineProps({ sync: { type: Object, default: null } })
 const store = useTasks()
 const { theme, toggle: toggleTheme } = useTheme()
 
@@ -24,6 +25,7 @@ let toastId = 0
 const filtersActive = computed(() => !!(store.filters.query || store.filters.course || store.filters.priority))
 const isEmpty = computed(() => store.tasks.value.length === 0)
 const noResults = computed(() => !isEmpty.value && store.filteredTasks.value.length === 0)
+const canChange = computed(() => !props.sync || (props.sync.ready.value && !props.sync.busy.value))
 
 function notify(text, kind = 'ok') {
   const id = ++toastId
@@ -39,8 +41,17 @@ function openEdit(task) {
   formTask.value = task
   showForm.value = true
 }
-function handleSave({ id, value }) {
-  const result = id ? store.updateTask(id, value) : store.addTask(value)
+async function changeTasks(action, ...args) {
+  if (!canChange.value) return
+  try {
+    return props.sync ? await props.sync.change(action, ...args) : store[action](...args)
+  } catch (error) {
+    notify(error.message, 'error')
+  }
+}
+async function handleSave({ id, value }) {
+  const result = id ? await changeTasks('updateTask', id, value) : await changeTasks('addTask', value)
+  if (!result) return
   if (!result.ok) {
     notify(Object.values(result.errors)[0] ?? 'Tugas gagal disimpan.', 'error')
     return
@@ -49,17 +60,20 @@ function handleSave({ id, value }) {
   notify(id ? 'Perubahan tugas disimpan.' : 'Tugas ditambahkan.')
 }
 function handleShift({ id, direction }) {
-  store.shiftStatus(id, direction)
+  return changeTasks('shiftStatus', id, direction)
 }
 function handleDrop({ id, status }) {
-  store.setStatus(id, status)
+  return changeTasks('setStatus', id, status)
 }
-function confirmRemove() {
-  if (pendingDelete.value && store.removeTask(pendingDelete.value.id)) notify('Tugas dihapus.')
+async function confirmRemove() {
+  if (!pendingDelete.value) return
+  const removed = await changeTasks('removeTask', pendingDelete.value.id)
+  if (removed === undefined) return
+  if (removed) notify('Tugas dihapus.')
   pendingDelete.value = null
 }
-function confirmClearAll() {
-  store.clearAll()
+async function confirmClearAll() {
+  if (!await changeTasks('clearAll')) return
   confirmClear.value = false
   notify('Semua tugas dihapus.')
 }
@@ -82,7 +96,8 @@ async function onImportFile(event) {
     notify('Berkas terlalu besar (maksimal 1 MB).', 'error')
     return
   }
-  const result = store.importJSON(await file.text())
+  const result = await changeTasks('importJSON', await file.text())
+  if (!result) return
   if (!result.ok) {
     notify(result.error, 'error')
     return
@@ -91,7 +106,10 @@ async function onImportFile(event) {
   notify(`${result.added} tugas diimpor${extra.length ? ` (${extra.join(', ')} dilewati)` : ''}.`, result.added ? 'ok' : 'error')
 }
 
-onMounted(() => { timer = setInterval(store.refreshToday, 60_000) })
+onMounted(() => {
+  props.sync?.connect()
+  timer = setInterval(store.refreshToday, 60_000)
+})
 onBeforeUnmount(() => clearInterval(timer))
 </script>
 
@@ -110,49 +128,55 @@ onBeforeUnmount(() => clearInterval(timer))
         {{ theme === 'dark' ? 'Mode terang' : 'Mode gelap' }}
       </button>
       <button class="btn btn--ghost" type="button" :disabled="isEmpty" @click="exportData">Ekspor</button>
-      <button class="btn btn--ghost" type="button" @click="fileInput.click()">Impor</button>
+      <button class="btn btn--ghost" type="button" :disabled="!canChange" @click="fileInput.click()">Impor</button>
       <input ref="fileInput" class="visually-hidden" type="file" accept="application/json,.json" aria-label="Pilih berkas JSON untuk diimpor" @change="onImportFile" />
-      <button class="btn btn--primary" type="button" @click="openCreate">Tambah tugas</button>
+      <button class="btn btn--primary" type="button" :disabled="!canChange" @click="openCreate">Tambah tugas</button>
     </div>
   </header>
 
   <main class="page">
+    <div v-if="sync?.loadError.value" class="banner">
+      <p role="alert">{{ sync.loadError.value }}</p>
+      <button class="btn btn--ghost" type="button" @click="sync.connect">Coba lagi</button>
+    </div>
+    <p v-else-if="sync && !sync.ready.value" class="muted" role="status">Memuat papan dari server…</p>
     <p v-if="store.lastSaveFailed.value" class="banner" role="alert">
-      Data tidak dapat disimpan di peramban ini. Ekspor data secara berkala agar tidak hilang.
+      {{ sync ? 'Salinan lokal tidak dapat disimpan di peramban ini.' : 'Data tidak dapat disimpan di peramban ini. Ekspor data secara berkala agar tidak hilang.' }}
     </p>
 
     <SummaryPanel :stats="store.stats.value" :today="store.today.value" />
 
     <FilterBar :filters="store.filters" :courses="store.courses.value" :active="filtersActive" @reset="store.resetFilters" />
 
-    <section v-if="isEmpty" class="empty">
+    <section v-if="isEmpty && (!sync || sync.ready.value)" class="empty">
       <h2>Papan masih kosong</h2>
       <p>Tambahkan tugas pertamamu, atau muat contoh data untuk melihat cara kerja aplikasi.</p>
       <div class="empty__actions">
-        <button class="btn btn--primary" type="button" @click="openCreate">Tambah tugas</button>
-        <button class="btn btn--ghost" type="button" @click="store.loadSamples">Muat contoh data</button>
+        <button class="btn btn--primary" type="button" :disabled="!canChange" @click="openCreate">Tambah tugas</button>
+        <button class="btn btn--ghost" type="button" :disabled="!canChange" @click="changeTasks('loadSamples')">Muat contoh data</button>
       </div>
     </section>
 
-    <template v-else>
+    <template v-else-if="!isEmpty">
       <p v-if="noResults" class="no-results" role="status">Tidak ada tugas yang cocok dengan filter saat ini.</p>
       <div id="board" class="board" tabindex="-1">
         <TaskColumn v-for="status in COLUMNS" :key="status" :status="status" :tasks="store.columns.value[status]"
-          :today="store.today.value" @edit="openEdit" @remove="pendingDelete = $event" @shift="handleShift" @drop-task="handleDrop" />
+          :today="store.today.value" :disabled="!canChange" @edit="openEdit" @remove="pendingDelete = $event" @shift="handleShift" @drop-task="handleDrop" />
       </div>
       <p class="footnote">
-        Data tersimpan di peramban ini.
-        <button class="text-btn text-btn--danger" type="button" @click="confirmClear = true">Hapus semua tugas</button>
+        <span v-if="sync?.ready.value">{{ sync.busy.value ? 'Menyimpan perubahan…' : 'Papan tersimpan di server untuk peramban ini.' }}</span>
+        <span v-else-if="!sync">Data tersimpan di peramban ini.</span>
+        <button class="text-btn text-btn--danger" type="button" :disabled="!canChange" @click="confirmClear = true">Hapus semua tugas</button>
       </p>
     </template>
   </main>
 
   <TaskForm v-if="showForm" :task="formTask" :courses="store.courses.value" :today="store.today.value"
-    @save="handleSave" @close="showForm = false" />
+    :disabled="!canChange" @save="handleSave" @close="showForm = false" />
   <ConfirmDialog v-if="pendingDelete" title="Hapus tugas?" :message="`Tugas “${pendingDelete.title}” akan dihapus permanen.`"
-    @confirm="confirmRemove" @cancel="pendingDelete = null" />
+    :disabled="!canChange" @confirm="confirmRemove" @cancel="pendingDelete = null" />
   <ConfirmDialog v-if="confirmClear" title="Hapus semua tugas?" message="Seluruh tugas akan dihapus permanen. Ekspor data lebih dulu bila perlu."
-    confirm-label="Hapus semua" @confirm="confirmClearAll" @cancel="confirmClear = false" />
+    confirm-label="Hapus semua" :disabled="!canChange" @confirm="confirmClearAll" @cancel="confirmClear = false" />
 
   <div class="toasts" role="status" aria-live="polite">
     <p v-for="t in toasts" :key="t.id" class="toast" :class="`toast--${t.kind}`">{{ t.text }}</p>

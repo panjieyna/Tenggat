@@ -21,15 +21,31 @@ const headline = computed(() => {
   <section class="summary" aria-labelledby="summary-title">
     <p class="summary__date">{{ formatLongDateID(today) }}</p>
     <h2 id="summary-title" class="summary__headline" :class="{ 'summary__headline--alert': stats.overdue }">{{ headline }}</h2>
-    <div class="progress" role="progressbar" aria-label="Progres penyelesaian tugas"
+    <div class="summary__progress-heading">
+      <p id="summary-progress-label">Progres penyelesaian tugas</p>
+      <span class="summary__percent" aria-hidden="true">{{ stats.progress }}%</span>
+    </div>
+    <div class="progress" role="progressbar" aria-labelledby="summary-progress-label"
       :aria-valuenow="stats.progress" aria-valuemin="0" aria-valuemax="100">
       <div class="progress__bar" :style="{ width: stats.progress + '%' }" />
     </div>
     <dl class="summary__stats">
-      <div><dt>Selesai</dt><dd>{{ stats.done }} dari {{ stats.total }} ({{ stats.progress }}%)</dd></div>
-      <div><dt>Masih aktif</dt><dd>{{ stats.active }}</dd></div>
-      <div><dt>Mendesak (≤ 3 hari)</dt><dd>{{ stats.dueSoon }}</dd></div>
-      <div><dt>Terlambat</dt><dd :class="{ 'is-danger': stats.overdue }">{{ stats.overdue }}</dd></div>
+      <div>
+        <dt>Selesai</dt>
+        <dd>{{ stats.done }} <span class="summary__total">dari {{ stats.total }}</span></dd>
+      </div>
+      <div>
+        <dt>Masih aktif</dt>
+        <dd>{{ stats.active }}</dd>
+      </div>
+      <div>
+        <dt>Mendesak (≤ 3 hari)</dt>
+        <dd :class="{ 'summary__value--soon': stats.dueSoon }">{{ stats.dueSoon }}</dd>
+      </div>
+      <div>
+        <dt>Terlambat</dt>
+        <dd :class="{ 'summary__value--overdue': stats.overdue }">{{ stats.overdue }}</dd>
+      </div>
     </dl>
   </section>
 </template>

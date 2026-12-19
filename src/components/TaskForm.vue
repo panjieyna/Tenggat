@@ -8,6 +8,7 @@ const props = defineProps({
   task: { type: Object, default: null },
   courses: { type: Array, default: () => [] },
   today: { type: Date, default: () => new Date() },
+  disabled: Boolean,
 })
 const emit = defineEmits(['save', 'close'])
 
@@ -87,7 +88,7 @@ function submit() {
 
       <footer class="modal__actions">
         <button type="button" class="btn btn--ghost" @click="emit('close')">Batal</button>
-        <button type="submit" class="btn btn--primary">{{ isEdit ? 'Simpan perubahan' : 'Tambah tugas' }}</button>
+        <button type="submit" class="btn btn--primary" :disabled="disabled">{{ isEdit ? 'Simpan perubahan' : 'Tambah tugas' }}</button>
       </footer>
     </form>
   </ModalShell>

@@ -14,9 +14,9 @@ const makeId = () =>
  * Membuat store tugas. Dibuat sebagai fungsi agar mudah diuji dengan
  * penyimpanan palsu; aplikasi memakai satu instans lewat useTasks().
  */
-export function createTaskStore(storage = getBrowserStorage()) {
+export function createTaskStore(storage = getBrowserStorage(), initialTasks = loadTasks(storage)) {
   const tasks = ref(
-    loadTasks(storage).map((t) => ({ ...t, id: t.id ?? makeId() })),
+    initialTasks.map((task) => task.id ? task : { ...task, id: makeId() }),
   )
   const today = ref(new Date())
   const filters = reactive({ query: '', course: '', priority: '', sort: 'deadline' })
@@ -24,6 +24,11 @@ export function createTaskStore(storage = getBrowserStorage()) {
 
   const persist = () => {
     lastSaveFailed.value = !saveTasks(storage, tasks.value)
+  }
+
+  function replaceTasks(nextTasks) {
+    tasks.value = nextTasks
+    persist()
   }
 
   const refreshToday = () => {
@@ -157,8 +162,8 @@ export function createTaskStore(storage = getBrowserStorage()) {
   }
 
   function clearAll() {
-    tasks.value = []
-    persist()
+    replaceTasks([])
+    return true
   }
 
   function resetFilters() {
@@ -168,7 +173,7 @@ export function createTaskStore(storage = getBrowserStorage()) {
   return {
     tasks, today, filters, courses, filteredTasks, columns, stats, lastSaveFailed,
     addTask, updateTask, removeTask, setStatus, shiftStatus,
-    exportJSON, importJSON, loadSamples, clearAll, resetFilters, refreshToday,
+    exportJSON, importJSON, loadSamples, clearAll, resetFilters, refreshToday, replaceTasks,
   }
 }
 

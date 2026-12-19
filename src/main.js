@@ -5,5 +5,8 @@ import '@fontsource/ibm-plex-sans/500.css'
 import '@fontsource/ibm-plex-sans/600.css'
 import './styles/main.css'
 import App from './App.vue'
+import { createTaskSync } from './composables/useTaskSync.js'
+import { useTasks } from './composables/useTasks.js'
 
-createApp(App).mount('#app')
+const sync = createTaskSync(useTasks())
+createApp(App, { sync }).mount('#app')

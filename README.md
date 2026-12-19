@@ -13,7 +13,7 @@ Proyek ini dibuat untuk Tugas I mata kuliah 11S3133 Pengembangan Aplikasi Berbas
 - Pencarian, filter mata kuliah dan prioritas, serta pengurutan.
 - Validasi input dengan pesan galat yang jelas dan dibersihkan otomatis saat diperbaiki.
 - Ekspor dan impor data JSON (impor memeriksa struktur, ukuran maksimal 1 MB, dan melewati data tidak valid atau duplikat).
-- Penyimpanan otomatis di `localStorage` dengan cadangan memori bila penyimpanan tidak tersedia.
+- Penyimpanan otomatis di SQLite dengan papan privat untuk tiap profil peramban dan salinan lokal untuk dilihat atau diekspor saat koneksi gagal.
 - Mode terang dan gelap, tampilan responsif, fokus papan ketik terlihat, dan menghormati `prefers-reduced-motion`.
 
 ## Teknologi
@@ -22,6 +22,7 @@ Proyek ini dibuat untuk Tugas I mata kuliah 11S3133 Pengembangan Aplikasi Berbas
 | --- | --- |
 | Runtime dan manajer paket | [Bun](https://bun.sh) 1.x |
 | Kerangka kerja | Vue 3 (Composition API, `<script setup>`) |
+| Backend dan database | [Bun.serve](https://bun.com/docs/runtime/http/server) dan [SQLite](https://bun.com/docs/runtime/sqlite) |
 | Build tool | Vite |
 | Pengujian | Vitest, Vue Test Utils, happy-dom |
 | Font | Bricolage Grotesque dan IBM Plex Sans (paket Fontsource, bekerja luring) |
@@ -41,18 +42,35 @@ powershell -c "irm bun.sh/install.ps1 | iex"
 
 ```bash
 bun install          # pasang dependensi
-bun run dev          # server pengembangan di http://localhost:5173
+bun run dev          # Vite dan API di http://localhost:5173
 ```
 
 Perintah lain:
 
 ```bash
 bun run build        # build produksi ke folder dist/
-bun run preview      # pratinjau hasil build
+bun run preview      # pratinjau frontend dan API di http://127.0.0.1:3000
+bun run start        # server produksi untuk frontend dan API
 bun run test         # jalankan seluruh pengujian otomatis
 ```
 
-> Gunakan `bun run test`, bukan `bun test`. Perintah kedua memakai test runner bawaan Bun yang berbeda dengan Vitest.
+`bun run test` menjalankan Vitest untuk frontend dan pengujian backend dengan runner bawaan Bun.
+
+## Deployment
+
+Jalankan satu instans layanan Bun dengan volume persisten dan HTTPS yang disediakan oleh hosting atau reverse proxy. Server melayani hasil build Vue dan `/api` melalui domain yang sama.
+
+| Pengaturan | Nilai |
+| --- | --- |
+| Build | `bun install --frozen-lockfile && bun run build` |
+| Start | `bun run start` |
+| Port | `PORT` dari hosting, dengan nilai bawaan `3000` |
+| Database | `DB_PATH` berupa lokasi file pada volume persisten, misalnya `/var/data/tenggat.sqlite`. Nilai bawaan lokal adalah `data/tenggat.sqlite`. |
+| Health check | `GET /api/health` |
+
+`GET /api/tasks` membaca papan dan mulai menyiapkan sesi peramban. `PUT /api/tasks` menyimpan daftar tugas yang sudah divalidasi dengan batas 5 MB. Header `If-Match` dari versi terakhir mencegah tab lama menimpa perubahan yang lebih baru.
+
+Papan diakses tanpa login melalui cookie pada peramban dan domain yang sama. Saat papan server pertama kali diisi, tugas dari `localStorage` pada domain tersebut disalin otomatis. Jika pindah domain atau perangkat, ekspor tugas dari papan lama lalu impor ke papan baru.
 
 ## Struktur Proyek
 
@@ -60,6 +78,7 @@ bun run test         # jalankan seluruh pengujian otomatis
 tenggat/
 ├── index.html
 ├── vite.config.js
+├── server/                      # server Bun, API tugas, dan pengujian SQLite
 ├── src/
 │   ├── main.js                  # titik masuk aplikasi
 │   ├── App.vue                  # komposisi halaman, dialog, notifikasi
@@ -67,6 +86,7 @@ tenggat/
 │   │                            # SummaryPanel, ModalShell, ConfirmDialog
 │   ├── composables/
 │   │   ├── useTasks.js          # state, filter, statistik, CRUD, impor/ekspor
+│   │   ├── useTaskSync.js       # penyimpanan server dan pemulihan konflik
 │   │   └── useTheme.js          # mode terang/gelap
 │   ├── utils/                   # dates, validators, storage, samples
 │   └── styles/main.css          # token desain dan gaya global
@@ -77,11 +97,11 @@ tenggat/
 
 ## Pengujian
 
-- `bun run test` menjalankan 34 pengujian otomatis: tanggal, validasi, store (CRUD, filter, statistik, impor/ekspor), komponen, dan alur terpadu `App.vue`.
+- `bun run test` menguji tanggal, validasi, operasi tugas, komponen, migrasi data, pemisahan papan antarperamban, dan penanganan konflik.
 - `scripts/e2e_check.py` adalah uji E2E opsional di peramban sungguhan. Jalankan `bun run dev`, lalu `python3 scripts/e2e_check.py` (memerlukan `pip install playwright` dan `playwright install chromium`). Skrip ini juga menulis tangkapan layar ke `docs/screenshots/`.
 
 ## Catatan dan Keterbatasan
 
-- Data tersimpan hanya di peramban pengguna; belum ada akun atau sinkronisasi antarperangkat. Gunakan fitur ekspor untuk pencadangan.
+- Akses papan mengikuti cookie peramban. Gunakan fitur ekspor sebagai cadangan dan untuk memindahkan tugas ke peramban lain.
 - Seret-dan-lepas memakai HTML5 Drag and Drop sehingga tidak berfungsi pada sebagian peramban sentuh; tombol panah tersedia sebagai alternatif.
 - Pengujian belum mencakup peramban Safari dan Firefox.

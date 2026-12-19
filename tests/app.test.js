@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import App from '../src/App.vue'
+import { createTaskSync } from '../src/composables/useTaskSync.js'
 import { useTasks } from '../src/composables/useTasks.js'
 
 beforeEach(() => {
@@ -53,6 +54,29 @@ describe('App (integrasi)', () => {
     expect(w.findAll('.card')).toHaveLength(1)
     await w.find('#q').setValue('zzz-tidak-ada')
     expect(w.text()).toContain('Tidak ada tugas yang cocok')
+    w.unmount()
+  })
+
+  it('menunggu konfirmasi server sebelum menampilkan data baru', async () => {
+    let confirmSave
+    const sync = createTaskSync(useTasks(), async (path, options) => {
+      expect(path).toBe('/api/tasks')
+      if (options.method !== 'PUT') {
+        return Response.json({ tasks: [], initialized: false }, { headers: { ETag: '"1"' } })
+      }
+      expect(options.headers['If-Match']).toBe('"1"')
+      return new Promise((resolve) => {
+        confirmSave = () => resolve(Response.json({ tasks: JSON.parse(options.body) }, { headers: { ETag: '"2"' } }))
+      })
+    })
+    const w = mount(App, { props: { sync }, attachTo: document.body })
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text() === 'Muat contoh data').trigger('click')
+    expect(w.findAll('.card')).toHaveLength(0)
+    confirmSave()
+    await flushPromises()
+    expect(w.findAll('.card')).toHaveLength(5)
+    expect(w.text()).toContain('Papan tersimpan di server')
     w.unmount()
   })
 })
