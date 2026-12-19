@@ -2,7 +2,7 @@
 
 Tenggat adalah aplikasi web satu halaman untuk membantu mahasiswa mencatat tugas kuliah, memantau tenggat, dan melihat progres penyelesaian. Tugas ditampilkan pada papan tiga kolom (Akan dikerjakan, Sedang dikerjakan, Selesai) dengan penanda visual untuk tugas yang mendesak atau terlambat.
 
-Proyek ini dibuat untuk Tugas I mata kuliah 11S3133 Pengembangan Aplikasi Berbasis Web (PABWE).
+**[Buka aplikasi Tenggat](https://tenggat-pi.vercel.app/)**
 
 ## Fitur
 
