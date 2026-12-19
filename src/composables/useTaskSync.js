@@ -14,7 +14,8 @@ export function createTaskSync(store, fetchBoard = fetch) {
     const response = await fetchBoard('/api/tasks', { ...options, signal: AbortSignal.timeout(10_000) })
     const body = await response.json().catch(() => null)
     if (!response.ok) {
-      const message = response.status === 413 ? 'Ukuran papan melebihi batas 5 MB.' : body?.error ?? CONNECTION_ERROR
+      const fallback = response.status === 413 ? 'Ukuran papan melebihi batas penyimpanan.' : CONNECTION_ERROR
+      const message = body?.error ?? fallback
       throw Object.assign(new Error(message), { status: response.status })
     }
     const etag = response.headers.get('etag')

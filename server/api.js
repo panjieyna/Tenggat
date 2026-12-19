@@ -4,7 +4,7 @@ import { normalizeTask } from '../src/utils/storage.js'
 export const MAX_BOARD_BYTES = 5_000_000
 const COOKIE_AGE = 60 * 60 * 24 * 365
 
-function json(body, status = 200, headers = {}) {
+export function json(body, status = 200, headers = {}) {
   return Response.json(body, {
     status,
     headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
@@ -20,33 +20,13 @@ function boardToken(request, name) {
 
 const etag = (board, revision) => `"${board}:${revision}"`
 
-export function createApi(db, { secureCookies = true } = {}) {
+export function createApi(boards, { secureCookies = true, maxBoardBytes = MAX_BOARD_BYTES } = {}) {
   const cookieName = secureCookies ? '__Host-tenggat_board' : 'tenggat_board'
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS boards (
-      id TEXT PRIMARY KEY,
-      revision INTEGER NOT NULL,
-      tasks TEXT NOT NULL
-    );
-  `)
-
-  const loadBoard = db.query('SELECT revision, tasks FROM boards WHERE id = ?')
-  const loadRevision = db.query('SELECT revision FROM boards WHERE id = ?')
-  const upsertBoard = db.query(`
-    INSERT INTO boards (id, revision, tasks) VALUES (?, ?, ?)
-    ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, tasks = excluded.tasks
-  `)
-  const saveBoard = db.transaction((board, version, tasks) => {
-    const revision = loadRevision.get(board)?.revision ?? 0
-    if (version !== etag(board, revision)) return null
-    upsertBoard.run(board, revision + 1, JSON.stringify(tasks))
-    return etag(board, revision + 1)
-  })
-  const health = db.query('SELECT 1 FROM boards LIMIT 1')
+  const stale = () => json({ error: 'Data papan sudah berubah. Muat data terbaru lalu coba lagi.' }, 412)
 
   return async (request, pathname) => {
     if (pathname === '/api/health' && request.method === 'GET') {
-      health.get()
+      await boards.check()
       return json({ ok: true })
     }
     if (pathname !== '/api/tasks') return json({ error: 'Endpoint tidak ditemukan.' }, 404)
@@ -66,7 +46,7 @@ export function createApi(db, { secureCookies = true } = {}) {
     const board = createHash('sha256').update(session).digest('hex')
 
     if (request.method === 'GET') {
-      const stored = loadBoard.get(board)
+      const stored = await boards.load(board)
       const headers = { ETag: etag(board, stored?.revision ?? 0) }
       if (!token) {
         headers['Set-Cookie'] = `${cookieName}=${session}; Path=/; Max-Age=${COOKIE_AGE}; HttpOnly; SameSite=Strict${secureCookies ? '; Secure' : ''}`
@@ -76,6 +56,8 @@ export function createApi(db, { secureCookies = true } = {}) {
 
     const version = request.headers.get('if-match')
     if (!version) return json({ error: 'Versi papan wajib disertakan.' }, 428)
+    const revision = Number(/^"[a-f0-9]{64}:(0|[1-9]\d*)"$/.exec(version)?.[1])
+    if (!Number.isSafeInteger(revision) || etag(board, revision) !== version) return stale()
     if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
       return json({ error: 'Gunakan application/json.' }, 415)
     }
@@ -99,8 +81,13 @@ export function createApi(db, { secureCookies = true } = {}) {
       tasks.push(task)
     }
 
-    const newVersion = saveBoard.immediate(board, version, tasks)
-    if (!newVersion) return json({ error: 'Data papan sudah berubah. Muat data terbaru lalu coba lagi.' }, 412)
-    return json({ tasks }, 200, { ETag: newVersion })
+    const serialized = JSON.stringify(tasks)
+    if (Buffer.byteLength(serialized) > maxBoardBytes) {
+      return json({ error: `Ukuran papan melebihi batas ${maxBoardBytes / 1_000_000} MB.` }, 413)
+    }
+
+    const savedRevision = await boards.save(board, revision, serialized)
+    if (savedRevision === null) return stale()
+    return json({ tasks }, 200, { ETag: etag(board, savedRevision) })
   }
 }

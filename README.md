@@ -58,6 +58,26 @@ bun run test         # jalankan seluruh pengujian otomatis
 
 ## Deployment
 
+### Vercel dan Turso
+
+Frontend dan API dapat dijalankan pada satu proyek Vercel Hobby untuk penggunaan pribadi dan nonkomersial. Hubungkan database Turso Free dari [Vercel Marketplace](https://vercel.com/marketplace/tursocloud). Turso menyimpan tugas dan tersedia selama penggunaan berada dalam kuota paket gratis. [Paket Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Paket Turso Free](https://turso.tech/pricing)
+
+File `vercel.json` mengatur npm untuk build frontend dan instalasi dependensi Vercel Functions.
+
+| Pengaturan Vercel | Nilai |
+| --- | --- |
+| Application Preset | `Vite` |
+| Install Command | `npm ci --include=dev` |
+| Build Command | `npm exec -- vite build` |
+| Output Directory | `dist` |
+| Environment Variables | `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` |
+
+Hubungkan variabel Turso untuk environment Production. Jika database dibuat langsung di Turso, masukkan URL database dan tokennya melalui **Settings → Environment Variables**. Simpan token sebagai rahasia di Vercel.
+
+Deploy commit terbaru, lalu buka `/api/health` pada domain Vercel. Saat responsnya `{"ok":true}`, coba simpan tugas dan muat ulang halaman. API membuat tabel saat koneksi pertama berhasil. Batas ukuran papan di Vercel adalah 4 MB.
+
+### Server Bun dengan volume persisten
+
 Jalankan satu instans layanan Bun dengan volume persisten dan HTTPS yang disediakan oleh hosting atau reverse proxy. Server melayani hasil build Vue dan `/api` melalui domain yang sama.
 
 | Pengaturan | Nilai |
@@ -68,7 +88,7 @@ Jalankan satu instans layanan Bun dengan volume persisten dan HTTPS yang disedia
 | Database | `DB_PATH` berupa lokasi file pada volume persisten, misalnya `/var/data/tenggat.sqlite`. Nilai bawaan lokal adalah `data/tenggat.sqlite`. |
 | Health check | `GET /api/health` |
 
-`GET /api/tasks` membaca papan dan mulai menyiapkan sesi peramban. `PUT /api/tasks` menyimpan daftar tugas yang sudah divalidasi dengan batas 5 MB. Header `If-Match` dari versi terakhir mencegah tab lama menimpa perubahan yang lebih baru.
+`GET /api/tasks` membaca papan dan mulai menyiapkan sesi peramban. `PUT /api/tasks` menyimpan daftar tugas yang sudah divalidasi dengan batas 5 MB pada server Bun. Header `If-Match` dari versi terakhir mencegah tab lama menimpa perubahan yang lebih baru.
 
 Papan diakses tanpa login melalui cookie pada peramban dan domain yang sama. Saat papan server pertama kali diisi, tugas dari `localStorage` pada domain tersebut disalin otomatis. Jika pindah domain atau perangkat, ekspor tugas dari papan lama lalu impor ke papan baru.
 
@@ -78,6 +98,7 @@ Papan diakses tanpa login melalui cookie pada peramban dan domain yang sama. Saa
 tenggat/
 ├── index.html
 ├── vite.config.js
+├── api/                         # endpoint untuk Vercel Functions
 ├── server/                      # server Bun, API tugas, dan pengujian SQLite
 ├── src/
 │   ├── main.js                  # titik masuk aplikasi

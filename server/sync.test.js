@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { createApi } from './api.js'
+import { createSqliteBoardStore } from './boards.js'
 import { createTaskSync } from '../src/composables/useTaskSync.js'
 import { createTaskStore } from '../src/composables/useTasks.js'
 import { createMemoryStorage, loadTasks } from '../src/utils/storage.js'
@@ -11,7 +12,7 @@ let db, api
 
 beforeEach(() => {
   db = new Database(':memory:')
-  api = createApi(db)
+  api = createApi(createSqliteBoardStore(db))
 })
 afterEach(() => db.close())
 
@@ -77,6 +78,19 @@ describe('papan server', () => {
     expect(second.store.tasks.value.map((task) => task.title)).toEqual([input.title])
     await second.sync.change('addTask', { ...input, title: 'Dari tab kedua' })
     expect((await (await request()).json()).tasks).toHaveLength(2)
+  })
+
+  it('menyimpan hanya satu perubahan saat dua penulisan memakai versi yang sama', async () => {
+    const request = browser()
+    const version = (await request()).headers.get('etag')
+    const save = (id) => request(path, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'If-Match': version },
+      body: JSON.stringify([{ ...input, id }]),
+    })
+    const results = await Promise.all([save('satu'), save('dua')])
+    expect(results.map((result) => result.status).sort()).toEqual([200, 412])
+    expect((await (await request()).json()).tasks).toHaveLength(1)
   })
 
   it('mempertahankan cache dan mengizinkan coba lagi jika koneksi gagal saat menyimpan', async () => {

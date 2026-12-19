@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci --include=dev",
+  "buildCommand": "npm exec -- vite build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/*.js": {
+      "installCommand": "npm ci --include=dev"
+    }
+  }
+}
