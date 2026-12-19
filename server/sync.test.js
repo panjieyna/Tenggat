@@ -16,13 +16,14 @@ beforeEach(() => {
 })
 afterEach(() => db.close())
 
-function browser() {
+function browser({ weakEtags = false } = {}) {
   let cookie
   return async (pathname = path, options) => {
     const headers = new Headers(options?.headers)
     if (cookie) headers.set('Cookie', cookie)
     const response = await api(new Request(`https://tenggat.test${pathname}`, { ...options, headers }), pathname)
     cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
+    if (weakEtags && response.headers.has('etag')) response.headers.set('etag', `W/${response.headers.get('etag')}`)
     return response
   }
 }
@@ -91,6 +92,15 @@ describe('papan server', () => {
     const results = await Promise.all([save('satu'), save('dua')])
     expect(results.map((result) => result.status).sort()).toEqual([200, 412])
     expect((await (await request()).json()).tasks).toHaveLength(1)
+  })
+
+  it('tetap menyimpan dan mengubah tugas ketika proxy mengubah ETag menjadi weak', async () => {
+    const request = browser({ weakEtags: true })
+    const { store, sync } = connectStore(request)
+    await sync.connect()
+    await sync.change('addTask', input)
+    await sync.change('shiftStatus', store.tasks.value[0].id, 1)
+    expect((await (await request()).json()).tasks[0].status).toBe('doing')
   })
 
   it('mempertahankan cache dan mengizinkan coba lagi jika koneksi gagal saat menyimpan', async () => {

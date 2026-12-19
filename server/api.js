@@ -47,11 +47,12 @@ export function createApi(boards, { secureCookies = true, maxBoardBytes = MAX_BO
 
     if (request.method === 'GET') {
       const stored = await boards.load(board)
-      const headers = { ETag: etag(board, stored?.revision ?? 0) }
+      const version = etag(board, stored?.revision ?? 0)
+      const headers = { ETag: version }
       if (!token) {
         headers['Set-Cookie'] = `${cookieName}=${session}; Path=/; Max-Age=${COOKIE_AGE}; HttpOnly; SameSite=Strict${secureCookies ? '; Secure' : ''}`
       }
-      return json({ tasks: stored ? JSON.parse(stored.tasks) : [], initialized: !!stored }, 200, headers)
+      return json({ tasks: stored ? JSON.parse(stored.tasks) : [], initialized: !!stored, version }, 200, headers)
     }
 
     const version = request.headers.get('if-match')
@@ -88,6 +89,7 @@ export function createApi(boards, { secureCookies = true, maxBoardBytes = MAX_BO
 
     const savedRevision = await boards.save(board, revision, serialized)
     if (savedRevision === null) return stale()
-    return json({ tasks }, 200, { ETag: etag(board, savedRevision) })
+    const nextVersion = etag(board, savedRevision)
+    return json({ tasks, version: nextVersion }, 200, { ETag: nextVersion })
   }
 }

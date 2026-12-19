@@ -18,22 +18,23 @@ export function createTaskSync(store, fetchBoard = fetch) {
       const message = body?.error ?? fallback
       throw Object.assign(new Error(message), { status: response.status })
     }
-    const etag = response.headers.get('etag')
-    if (!etag || !Array.isArray(body?.tasks)) throw new Error(CONNECTION_ERROR)
-    return { ...body, etag }
+    // Proxy dapat mengubah ETag menjadi weak saat mengompresi respons.
+    const boardVersion = body?.version ?? response.headers.get('etag')
+    if (typeof boardVersion !== 'string' || !boardVersion || !Array.isArray(body?.tasks)) throw new Error(CONNECTION_ERROR)
+    return { ...body, version: boardVersion }
   }
 
-  function saveBoard(tasks, etag) {
+  function saveBoard(tasks, boardVersion) {
     return requestBoard({
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'If-Match': etag },
+      headers: { 'Content-Type': 'application/json', 'If-Match': boardVersion },
       body: JSON.stringify(tasks),
     })
   }
 
   function applyBoard(board) {
     store.replaceTasks(board.tasks)
-    version = board.etag
+    version = board.version
     ready.value = true
   }
 
@@ -44,7 +45,7 @@ export function createTaskSync(store, fetchBoard = fetch) {
     try {
       let board = await requestBoard()
       if (!board.initialized && store.tasks.value.length) {
-        board = await saveBoard(store.tasks.value, board.etag)
+        board = await saveBoard(store.tasks.value, board.version)
       }
       applyBoard(board)
     } catch (error) {
