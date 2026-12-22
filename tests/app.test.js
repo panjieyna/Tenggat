@@ -57,6 +57,29 @@ describe('App (integrasi)', () => {
     w.unmount()
   })
 
+  it('menampilkan tugas yang selesai di riwayat serta bisa mengarsipkan dan mengembalikannya', async () => {
+    const store = useTasks()
+    const { task } = store.addTask({ title: 'Laporan kuliah', course: 'Basis Data', deadline: '2099-04-03' })
+    const w = mount(App, { attachTo: document.body })
+    const historyButton = w.get('header button[aria-haspopup="dialog"]')
+
+    await historyButton.trigger('click')
+    expect(w.get('[role="dialog"]').text()).toContain('Tugas yang ditandai selesai akan muncul di sini.')
+    await w.get('[aria-label="Tutup"]').trigger('click')
+    store.setStatus(task.id, 'done')
+
+    await historyButton.trigger('click')
+    expect(w.get('[role="dialog"]').text()).toContain('Laporan kuliah')
+    await w.get('[aria-label="Arsipkan Laporan kuliah"]').trigger('click')
+    expect(w.get('#board').text()).toContain('Semua tugas sudah diarsipkan')
+    expect(w.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('100')
+    expect(w.get('[role="dialog"]').text()).toContain('Laporan kuliah')
+
+    await w.get('[aria-label="Kembalikan ke papan Laporan kuliah"]').trigger('click')
+    expect(w.get('.column--done').text()).toContain('Laporan kuliah')
+    w.unmount()
+  })
+
   it('menunggu konfirmasi server sebelum menampilkan data baru', async () => {
     let confirmSave
     const sync = createTaskSync(useTasks(), async (path, options) => {

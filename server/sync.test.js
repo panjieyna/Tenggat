@@ -68,6 +68,29 @@ describe('papan server', () => {
     expect(second.store.tasks.value).toEqual([])
   })
 
+  it('mempertahankan arsip saat dibuka kembali dan saat diekspor lalu diimpor', async () => {
+    const request = browser()
+    const { store, sync } = connectStore(request)
+    await sync.connect()
+    const { task } = await sync.change('addTask', input)
+    expect(await sync.change('setArchived', task.id, true)).toBe(false)
+    await sync.change('setStatus', task.id, 'done')
+    const completedAt = store.completedTasks.value[0].completedAt
+    expect(await sync.change('setArchived', task.id, true)).toBe(true)
+
+    const reopened = connectStore(request)
+    await reopened.sync.connect()
+    expect(reopened.store.boardTasks.value).toEqual([])
+    expect(reopened.store.completedTasks.value[0]).toMatchObject({ id: task.id, archived: true, completedAt })
+    const imported = createTaskStore(createMemoryStorage())
+    expect(imported.importJSON(reopened.store.exportJSON()).added).toBe(1)
+    expect(imported.completedTasks.value[0].archived).toBe(true)
+
+    expect(await reopened.sync.change('setArchived', task.id, false)).toBe(true)
+    expect(reopened.store.columns.value.done[0]).toMatchObject({ id: task.id, completedAt })
+    expect((await (await request()).json()).tasks[0].archived).toBeUndefined()
+  })
+
   it('memuat versi terbaru ketika tab lama mencoba menimpa perubahan', async () => {
     const request = browser()
     const first = connectStore(request)

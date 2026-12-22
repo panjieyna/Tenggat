@@ -36,6 +36,7 @@ export function normalizeTask(raw) {
     ...value,
     createdAt,
     completedAt,
+    ...(value.status === 'done' && raw.archived === true ? { archived: true } : {}),
   }
 }
 

@@ -8,6 +8,7 @@ import FilterBar from './components/FilterBar.vue'
 import SummaryPanel from './components/SummaryPanel.vue'
 import TaskColumn from './components/TaskColumn.vue'
 import TaskForm from './components/TaskForm.vue'
+import TaskHistory from './components/TaskHistory.vue'
 
 const props = defineProps({ sync: { type: Object, default: null } })
 const store = useTasks()
@@ -15,6 +16,7 @@ const { theme, toggle: toggleTheme } = useTheme()
 
 const formTask = ref(null)
 const showForm = ref(false)
+const showHistory = ref(false)
 const pendingDelete = ref(null)
 const confirmClear = ref(false)
 const fileInput = ref(null)
@@ -24,7 +26,8 @@ let toastId = 0
 
 const filtersActive = computed(() => !!(store.filters.query || store.filters.course || store.filters.priority))
 const isEmpty = computed(() => store.tasks.value.length === 0)
-const noResults = computed(() => !isEmpty.value && store.filteredTasks.value.length === 0)
+const hasBoardTasks = computed(() => store.boardTasks.value.length > 0)
+const noResults = computed(() => hasBoardTasks.value && store.filteredTasks.value.length === 0)
 const canChange = computed(() => !props.sync || (props.sync.ready.value && !props.sync.busy.value))
 
 function notify(text, kind = 'ok') {
@@ -64,6 +67,12 @@ function handleShift({ id, direction }) {
 }
 function handleDrop({ id, status }) {
   return changeTasks('setStatus', id, status)
+}
+async function toggleArchived(task) {
+  const archived = !task.archived
+  if (await changeTasks('setArchived', task.id, archived)) {
+    notify(archived ? 'Tugas diarsipkan.' : 'Tugas dikembalikan ke papan.')
+  }
 }
 async function confirmRemove() {
   if (!pendingDelete.value) return
@@ -124,6 +133,7 @@ onBeforeUnmount(() => clearInterval(timer))
       </div>
     </div>
     <div class="topbar__actions">
+      <button class="btn btn--ghost" type="button" aria-haspopup="dialog" @click="showHistory = true">Riwayat tugas</button>
       <button class="btn btn--ghost" type="button" :aria-pressed="theme === 'dark'" @click="toggleTheme">
         {{ theme === 'dark' ? 'Mode terang' : 'Mode gelap' }}
       </button>
@@ -148,7 +158,7 @@ onBeforeUnmount(() => clearInterval(timer))
 
     <FilterBar :filters="store.filters" :courses="store.courses.value" :active="filtersActive" @reset="store.resetFilters" />
 
-    <section v-if="isEmpty && (!sync || sync.ready.value)" class="empty">
+    <section v-if="isEmpty && (!sync || sync.ready.value)" id="board" class="empty" tabindex="-1">
       <h2>Papan masih kosong</h2>
       <p>Tambahkan tugas pertamamu, atau muat contoh data untuk melihat cara kerja aplikasi.</p>
       <div class="empty__actions">
@@ -159,10 +169,14 @@ onBeforeUnmount(() => clearInterval(timer))
 
     <template v-else-if="!isEmpty">
       <p v-if="noResults" class="no-results" role="status">Tidak ada tugas yang cocok dengan filter saat ini.</p>
-      <div id="board" class="board" tabindex="-1">
+      <div v-if="hasBoardTasks" id="board" class="board" tabindex="-1">
         <TaskColumn v-for="status in COLUMNS" :key="status" :status="status" :tasks="store.columns.value[status]"
           :today="store.today.value" :disabled="!canChange" @edit="openEdit" @remove="pendingDelete = $event" @shift="handleShift" @drop-task="handleDrop" />
       </div>
+      <section v-else id="board" class="empty" tabindex="-1">
+        <h2>Semua tugas sudah diarsipkan</h2>
+        <button class="btn btn--ghost" type="button" aria-haspopup="dialog" @click="showHistory = true">Buka riwayat tugas</button>
+      </section>
       <p class="footnote">
         <span v-if="sync?.ready.value">{{ sync.busy.value ? 'Menyimpan perubahan…' : 'Papan tersimpan di server untuk peramban ini.' }}</span>
         <span v-else-if="!sync">Data tersimpan di peramban ini.</span>
@@ -171,11 +185,13 @@ onBeforeUnmount(() => clearInterval(timer))
     </template>
   </main>
 
+  <TaskHistory v-if="showHistory" :tasks="store.completedTasks.value" :disabled="!canChange"
+    @toggle-archive="toggleArchived" @close="showHistory = false" />
   <TaskForm v-if="showForm" :task="formTask" :courses="store.courses.value" :today="store.today.value"
     :disabled="!canChange" @save="handleSave" @close="showForm = false" />
   <ConfirmDialog v-if="pendingDelete" title="Hapus tugas?" :message="`Tugas “${pendingDelete.title}” akan dihapus permanen.`"
     :disabled="!canChange" @confirm="confirmRemove" @cancel="pendingDelete = null" />
-  <ConfirmDialog v-if="confirmClear" title="Hapus semua tugas?" message="Seluruh tugas akan dihapus permanen. Ekspor data lebih dulu bila perlu."
+  <ConfirmDialog v-if="confirmClear" title="Hapus semua tugas?" message="Seluruh tugas, termasuk yang diarsipkan, akan dihapus permanen. Ekspor data lebih dulu bila perlu."
     confirm-label="Hapus semua" :disabled="!canChange" @confirm="confirmClearAll" @cancel="confirmClear = false" />
 
   <div class="toasts" role="status" aria-live="polite">

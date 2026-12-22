@@ -35,11 +35,15 @@ export function createTaskStore(storage = getBrowserStorage(), initialTasks = lo
     today.value = new Date()
   }
 
+  const boardTasks = computed(() => tasks.value.filter((task) => !task.archived))
+  const completedTasks = computed(() => tasks.value.filter((task) => task.status === 'done').sort((a, b) =>
+    (b.completedAt ?? 0) - (a.completedAt ?? 0) || b.createdAt - a.createdAt,
+  ))
   const courses = computed(() => [...new Set(tasks.value.map((t) => t.course))].sort((a, b) => a.localeCompare(b, 'id')))
 
   const filteredTasks = computed(() => {
     const q = filters.query.trim().toLowerCase()
-    const list = tasks.value.filter((t) => {
+    const list = boardTasks.value.filter((t) => {
       if (filters.course && t.course !== filters.course) return false
       if (filters.priority && t.priority !== filters.priority) return false
       if (q && !`${t.title} ${t.course} ${t.description}`.toLowerCase().includes(q)) return false
@@ -98,9 +102,24 @@ export function createTaskStore(storage = getBrowserStorage(), initialTasks = lo
     const prev = tasks.value[index]
     const completedAt =
       result.value.status === 'done' ? (prev.status === 'done' ? prev.completedAt : Date.now()) : null
-    tasks.value[index] = { ...prev, ...result.value, completedAt }
+    const task = { ...prev, ...result.value, completedAt }
+    if (task.status !== 'done') delete task.archived
+    tasks.value[index] = task
     persist()
     return { ok: true, task: tasks.value[index] }
+  }
+
+  function setArchived(id, archived) {
+    const index = tasks.value.findIndex((task) => task.id === id)
+    const previous = tasks.value[index]
+    if (previous?.status !== 'done' || !!previous.archived === archived) return false
+
+    const task = { ...previous }
+    if (archived) task.archived = true
+    else delete task.archived
+    tasks.value[index] = task
+    persist()
+    return true
   }
 
   function removeTask(id) {
@@ -171,8 +190,8 @@ export function createTaskStore(storage = getBrowserStorage(), initialTasks = lo
   }
 
   return {
-    tasks, today, filters, courses, filteredTasks, columns, stats, lastSaveFailed,
-    addTask, updateTask, removeTask, setStatus, shiftStatus,
+    tasks, today, filters, courses, boardTasks, completedTasks, filteredTasks, columns, stats, lastSaveFailed,
+    addTask, updateTask, removeTask, setStatus, shiftStatus, setArchived,
     exportJSON, importJSON, loadSamples, clearAll, resetFilters, refreshToday, replaceTasks,
   }
 }
