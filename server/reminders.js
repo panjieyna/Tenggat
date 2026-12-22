@@ -2,9 +2,9 @@ import { timingSafeEqual } from 'node:crypto'
 import { sendNotification } from 'web-push'
 import { json } from './api.js'
 import { boardCookieName, boardId, isSameOrigin, readBoardToken } from './boardSession.js'
+import { dateInJakarta, timeInJakarta } from '../src/utils/dates.js'
 
 const ONE_DAY = 86_400_000
-const jakartaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta', dateStyle: 'short' })
 
 function validPushEndpoint(endpoint) {
   if (typeof endpoint !== 'string' || endpoint.length > 2048) return false
@@ -69,8 +69,8 @@ export function createReminderApi(execute, boards, {
     await auth?.initialize()
     await initialize()
     const time = now()
-    const today = jakartaDate.format(time)
-    const tomorrow = jakartaDate.format(new Date(time.getTime() + ONE_DAY))
+    const today = dateInJakarta(time)
+    const tomorrow = dateInJakarta(new Date(time.getTime() + ONE_DAY))
     // Langganan akun ikut berhenti ketika sesi tempat langganan dibuat berakhir.
     const activeSessions = auth ? `AND (
       json_extract(s.subscription, '$.session_id') IS NULL OR EXISTS (
@@ -88,9 +88,11 @@ export function createReminderApi(execute, boards, {
       WHERE (s.last_sent_on IS NULL OR s.last_sent_on < ?)
         AND json_extract(t.value, '$.status') IN ('todo', 'doing')
         AND json_extract(t.value, '$.deadline') IN (?, ?)
+        AND (json_extract(t.value, '$.deadline') = ?
+          OR COALESCE(NULLIF(json_extract(t.value, '$.deadlineTime'), ''), '24:00') > ?)
         ${activeSessions}
       GROUP BY s.endpoint
-    `, [today, tomorrow, today, today, tomorrow, ...(auth ? [time.getTime()] : [])])
+    `, [today, tomorrow, today, today, tomorrow, tomorrow, timeInJakarta(time), ...(auth ? [time.getTime()] : [])])
 
     const results = { sent: 0, expired: 0, failed: 0 }
     // Batasi jumlah koneksi push yang berjalan bersamaan.

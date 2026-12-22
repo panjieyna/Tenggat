@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { daysUntil, deadlineTone, describeDeadline, formatDateID } from '../utils/dates.js'
+import { daysUntil, deadlineTone, describeDeadline, formatDeadlineID, isDeadlineOverdue } from '../utils/dates.js'
 import { PRIORITY_LABEL } from '../utils/validators.js'
 
 const props = defineProps({
@@ -11,8 +11,11 @@ const props = defineProps({
 const emit = defineEmits(['edit', 'remove', 'shift'])
 
 const days = computed(() => daysUntil(props.task.deadline, props.today))
-const tone = computed(() => deadlineTone(days.value, props.task.status))
-const label = computed(() => (props.task.status === 'done' ? 'Selesai' : describeDeadline(days.value)))
+const overdue = computed(() => isDeadlineOverdue(days.value, props.task.deadlineTime, props.today))
+const tone = computed(() => deadlineTone(days.value, props.task.status, overdue.value))
+const label = computed(() => (props.task.status === 'done' ? 'Selesai' : describeDeadline(days.value, overdue.value)))
+const deadline = computed(() => props.task.deadlineTime
+  ? `${props.task.deadline}T${props.task.deadlineTime}+07:00` : props.task.deadline)
 
 function onDragStart(event) {
   event.dataTransfer.setData('text/plain', props.task.id)
@@ -30,7 +33,7 @@ function onDragStart(event) {
     <p v-if="task.description" class="card__desc">{{ task.description }}</p>
     <p class="card__due" :class="`due--${tone}`">
       <strong>{{ label }}</strong>
-      <span class="muted">{{ formatDateID(task.deadline) }}</span>
+      <time class="muted" :datetime="deadline">{{ formatDeadlineID(task) }}</time>
     </p>
     <div class="card__actions">
       <button class="icon-btn" type="button" :disabled="disabled || task.status === 'todo'" aria-label="Pindahkan ke kolom sebelumnya" @click="emit('shift', -1)">←</button>

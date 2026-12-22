@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import App from '../src/App.vue'
 import { createTaskSync } from '../src/composables/useTaskSync.js'
 import { useTasks } from '../src/composables/useTasks.js'
+import { dateInJakarta } from '../src/utils/dates.js'
 
 beforeEach(() => {
   window.localStorage.clear()
@@ -24,17 +25,24 @@ describe('App (integrasi)', () => {
   it('alur lengkap: tambah tugas lewat formulir, geser kolom, hapus dengan konfirmasi', async () => {
     const w = mount(App, { attachTo: document.body })
     await w.findAll('button').find((b) => b.text() === 'Tambah tugas').trigger('click')
-    const tomorrow = new Date()
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    const iso = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
+    const iso = dateInJakarta(new Date(Date.now() + 86_400_000))
     await w.find('#f-title').setValue('Uji integrasi')
     await w.find('#f-course').setValue('Rekayasa Perangkat Lunak')
     await w.find('#f-deadline').setValue(iso)
+    await w.find('#f-deadline-time').setValue('23:59')
     await w.find('form.form').trigger('submit')
     await flushPromises()
     expect(w.findAll('.card')).toHaveLength(1)
     expect(w.find('.column--todo').text()).toContain('Uji integrasi')
     expect(w.find('.card__due').text()).toContain('Besok')
+    expect(w.get('.card__due time').attributes('datetime')).toBe(`${iso}T23:59+07:00`)
+
+    await w.findAll('.text-btn').find((b) => b.text() === 'Ubah').trigger('click')
+    expect(w.get('#f-deadline-time').element.value).toBe('23:59')
+    await w.get('#f-deadline-time').setValue('')
+    await w.get('form.form').trigger('submit')
+    await flushPromises()
+    expect(w.get('.card__due time').attributes('datetime')).toBe(iso)
 
     await w.find('[aria-label="Pindahkan ke kolom berikutnya"]').trigger('click')
     expect(w.find('.column--doing').text()).toContain('Uji integrasi')

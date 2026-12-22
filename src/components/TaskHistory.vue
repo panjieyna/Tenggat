@@ -1,5 +1,6 @@
 <script setup>
 import ModalShell from './ModalShell.vue'
+import { formatDeadlineID } from '../utils/dates.js'
 
 defineProps({
   tasks: { type: Array, required: true },
@@ -21,6 +22,7 @@ function completionLabel(timestamp) {
         <div class="history__info">
           <h3>{{ task.title }}</h3>
           <p>{{ task.course }} · {{ completionLabel(task.completedAt) }}</p>
+          <p v-if="task.deadlineTime">Tenggat {{ formatDeadlineID(task) }}</p>
         </div>
         <button class="text-btn" type="button" :disabled="disabled"
           :aria-label="`${task.archived ? 'Kembalikan ke papan' : 'Arsipkan'} ${task.title}`"

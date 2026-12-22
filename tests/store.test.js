@@ -77,6 +77,20 @@ describe('createTaskStore', () => {
     expect(s.dueSoon).toBe(1)
     expect(s.progress).toBe(20)
   })
+  it('mengurutkan jam pada tanggal yang sama dan menandai keterlambatan sesuai WIB', () => {
+    store.today.value = new Date('2030-04-02T18:15:00Z')
+    const deadline = '2030-04-03'
+    store.addTask(make({ deadline, title: 'Tanpa jam' }))
+    store.addTask(make({ deadline, title: 'Belum lewat', deadlineTime: '01:16' }))
+    store.addTask(make({ deadline, title: 'Sudah lewat', deadlineTime: '01:15' }))
+    expect(store.filteredTasks.value.map((task) => task.title)).toEqual(['Sudah lewat', 'Belum lewat', 'Tanpa jam'])
+    expect(store.stats.value).toMatchObject({ overdue: 1, dueSoon: 2 })
+    expect(store.addTask(make({ deadline, deadlineTime: '24:00' })).ok).toBe(false)
+
+    const other = createTaskStore(createMemoryStorage())
+    other.importJSON(store.exportJSON())
+    expect(other.tasks.value.map((task) => task.deadlineTime)).toEqual(['', '01:16', '01:15'])
+  })
   it('ekspor lalu impor ke store lain berhasil, duplikat dilewati', () => {
     store.loadSamples()
     const json = store.exportJSON()

@@ -94,6 +94,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .icon-btn:hover:not(:disabled) { background: var(--surface-2); }
 .icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .topbar__account { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 0.75rem; color: var(--brand); text-decoration: none; }
+.topbar__profile { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border-radius: 50%; }
 .topbar__theme { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; color: var(--brand); padding: 0; }
 .topbar__theme[aria-pressed='true'] { background: var(--surface-2); }
 .text-btn { background: none; border: 0; padding: 0.35rem 0.5rem; border-radius: 6px; cursor: pointer; color: var(--brand); font-weight: 500; }
@@ -203,6 +204,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card__title { font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; }
 .card__desc { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .card__due { display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; font-size: 0.9rem; }
+.card__due time { font-variant-numeric: tabular-nums; }
 .due--overdue strong { color: var(--danger); }
 .due--soon strong { color: var(--soon); }
 .due--done strong { color: var(--ok); }
@@ -216,7 +218,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .footnote { color: var(--muted); font-size: 0.875rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .account-transfer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .account-transfer h2 { font-size: 1.1rem; margin-bottom: 0.25rem; }
-.account-email { overflow-wrap: anywhere; }
 
 /* Modal */
 .backdrop { position: fixed; inset: 0; background: rgba(8, 14, 12, 0.55); display: grid; place-items: center; padding: 1rem; z-index: 50; overflow-y: auto; }
@@ -225,7 +226,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .modal__head h2 { font-size: 1.3rem; }
 .modal__actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
 .form { display: grid; gap: 0.9rem; }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; align-items: start; }
+.field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: start; }
+.field-row .field, .field-row input { min-width: 0; }
 .confirm__text { color: var(--muted); }
 
 /* Toasts */

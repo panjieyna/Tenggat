@@ -47,6 +47,7 @@ describe('pengingat tenggat', () => {
   it('menghitung tugas aktif hari ini dan besok dalam WIB, lalu mengirim sekali per hari', async () => {
     await boards.save(boardId(token), 0, JSON.stringify([
       { status: 'doing', deadline: '2026-12-23' },
+      { status: 'todo', deadline: '2026-12-23', deadlineTime: '00:30' },
       { status: 'todo', deadline: '2026-12-24' },
       { status: 'done', deadline: '2026-12-23' },
       { status: 'todo', deadline: '2026-12-25' },

@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useTasks, COLUMNS } from './composables/useTasks.js'
 import { useTheme } from './composables/useTheme.js'
-import { logout, mergeGuestTasks, notifyIdentityChange } from './utils/account.js'
+import { logout, mergeGuestTasks, notifyIdentityChange, readAccount } from './utils/account.js'
 import { MAX_IMPORT_BYTES } from './utils/storage.js'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import FilterBar from './components/FilterBar.vue'
-import ModalShell from './components/ModalShell.vue'
+import ProfileAvatar from './components/ProfileAvatar.vue'
+import ProfileDialog from './components/ProfileDialog.vue'
 import SummaryPanel from './components/SummaryPanel.vue'
 import TaskColumn from './components/TaskColumn.vue'
 import TaskForm from './components/TaskForm.vue'
@@ -25,6 +26,7 @@ const formTask = ref(null)
 const showForm = ref(false)
 const showHistory = ref(false)
 const showAccount = ref(false)
+const accountUser = ref(props.auth?.user ?? null)
 const accountBusy = ref(false)
 const guestTaskCount = ref(props.auth?.guestTaskCount ?? 0)
 const pendingDelete = ref(null)
@@ -123,15 +125,36 @@ async function signOut() {
   }
 }
 
+function profileSaved(user) {
+  accountUser.value = user
+  showAccount.value = false
+  notify('Profil disimpan.')
+}
+
 function refreshBoard() {
   if (props.sync?.needsReload?.value) window.location.reload()
   else return props.sync?.connect()
 }
 
 function refreshAccountBoard() {
-  if (props.auth?.user && document.visibilityState === 'visible' && !showForm.value && !pendingDelete.value && !confirmClear.value) {
+  if (document.visibilityState !== 'visible') return
+  refreshClock()
+  if (!accountUser.value) return
+  if (!showForm.value && !pendingDelete.value && !confirmClear.value) {
     props.sync?.connect()
   }
+  if (!showAccount.value) {
+    const current = accountUser.value
+    readAccount().then(({ user }) => {
+      if (!showAccount.value && accountUser.value === current && user?.id === current.id) accountUser.value = user
+    }).catch(() => { /* Gunakan profil terakhir jika jaringan sedang bermasalah. */ })
+  }
+}
+
+function refreshClock() {
+  clearTimeout(timer)
+  store.refreshToday()
+  timer = setTimeout(refreshClock, 60_000 - Date.now() % 60_000)
 }
 
 function exportData() {
@@ -164,11 +187,11 @@ async function onImportFile(event) {
 
 onMounted(() => {
   props.sync?.connect()
-  timer = setInterval(store.refreshToday, 60_000)
+  refreshClock()
   document.addEventListener('visibilitychange', refreshAccountBoard)
 })
 onBeforeUnmount(() => {
-  clearInterval(timer)
+  clearTimeout(timer)
   document.removeEventListener('visibilitychange', refreshAccountBoard)
 })
 </script>
@@ -184,8 +207,10 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div class="topbar__utilities">
-      <button v-if="auth?.user" class="btn btn--ghost topbar__account" type="button" aria-haspopup="dialog"
-        @click="showAccount = true">Profil</button>
+      <button v-if="accountUser" class="icon-btn topbar__profile" type="button" aria-label="Profil akun"
+        aria-haspopup="dialog" :title="accountUser.name" @click="showAccount = true">
+        <ProfileAvatar :photo="accountUser.avatar" />
+      </button>
       <a v-else-if="auth" class="btn btn--ghost topbar__account" href="/?masuk=1">Masuk</a>
       <button class="icon-btn topbar__theme" type="button" aria-label="Mode gelap" :aria-pressed="theme === 'dark'"
         :title="theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'" @click="toggleTheme">
@@ -256,13 +281,9 @@ onBeforeUnmount(() => {
     </template>
   </main>
 
-  <ModalShell v-if="showAccount && auth?.user" title="Profil Tenggat" @close="showAccount = false">
-    <p><strong>{{ auth.user.name }}</strong></p>
-    <p class="muted account-email">{{ auth.user.email }}</p>
-    <footer class="modal__actions">
-      <button class="btn btn--ghost" type="button" :disabled="accountBusy || sync?.busy.value" @click="signOut">Keluar</button>
-    </footer>
-  </ModalShell>
+  <ProfileDialog v-if="showAccount && accountUser" :user="accountUser"
+    :signing-out="accountBusy" :board-busy="sync?.busy.value"
+    @close="showAccount = false" @saved="profileSaved" @sign-out="signOut" />
   <TaskHistory v-if="showHistory" :tasks="store.completedTasks.value" :disabled="!canChange"
     @toggle-archive="toggleArchived" @close="showHistory = false" />
   <TaskForm v-if="showForm" :task="formTask" :courses="store.courses.value" :today="store.today.value"

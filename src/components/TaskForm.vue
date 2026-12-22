@@ -1,7 +1,7 @@
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import ModalShell from './ModalShell.vue'
-import { toISODate } from '../utils/dates.js'
+import { dateInJakarta } from '../utils/dates.js'
 import { LIMITS, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, validateTask } from '../utils/validators.js'
 
 const props = defineProps({
@@ -18,11 +18,12 @@ const form = reactive({
   course: props.task?.course ?? '',
   description: props.task?.description ?? '',
   deadline: props.task?.deadline ?? '',
+  deadlineTime: props.task?.deadlineTime ?? '',
   priority: props.task?.priority ?? 'sedang',
   status: props.task?.status ?? 'todo',
 })
 const errors = ref({})
-const minDate = isEdit ? undefined : toISODate(props.today)
+const minDate = computed(() => isEdit ? undefined : dateInJakarta(props.today))
 
 // Setelah pengguna pernah menekan simpan, galat dihapus begitu kolomnya diperbaiki.
 watch(form, () => {
@@ -59,24 +60,32 @@ function submit() {
 
       <div class="field-row">
         <div class="field">
-          <label for="f-deadline">Tenggat</label>
+          <label for="f-deadline">Tanggal tenggat</label>
           <input id="f-deadline" v-model="form.deadline" type="date" :min="minDate"
             :aria-invalid="!!errors.deadline" aria-describedby="e-deadline" />
           <p v-if="errors.deadline" id="e-deadline" class="field__error" role="alert">{{ errors.deadline }}</p>
         </div>
+        <div class="field">
+          <label for="f-deadline-time">Jam (WIB) <span class="muted">(opsional)</span></label>
+          <input id="f-deadline-time" v-model="form.deadlineTime" type="time" step="60"
+            :aria-invalid="!!errors.deadlineTime" :aria-describedby="errors.deadlineTime ? 'e-deadline-time' : undefined" />
+          <p v-if="errors.deadlineTime" id="e-deadline-time" class="field__error" role="alert">{{ errors.deadlineTime }}</p>
+        </div>
+      </div>
+
+      <div class="field-row">
         <div class="field">
           <label for="f-priority">Prioritas</label>
           <select id="f-priority" v-model="form.priority">
             <option v-for="p in PRIORITIES" :key="p" :value="p">{{ PRIORITY_LABEL[p] }}</option>
           </select>
         </div>
-      </div>
-
-      <div v-if="isEdit" class="field">
-        <label for="f-status">Status</label>
-        <select id="f-status" v-model="form.status">
-          <option v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_LABEL[s] }}</option>
-        </select>
+        <div v-if="isEdit" class="field">
+          <label for="f-status">Status</label>
+          <select id="f-status" v-model="form.status">
+            <option v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_LABEL[s] }}</option>
+          </select>
+        </div>
       </div>
 
       <div class="field">

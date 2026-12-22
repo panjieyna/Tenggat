@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { OAuth2Client } from 'google-auth-library'
+import { cleanProfileName, MAX_AVATAR_LENGTH, MAX_PROFILE_NAME } from '../src/utils/profile.js'
 import { json } from './api.js'
 import { boardCookieName, boardId, isSameOrigin, readBoardToken } from './boardSession.js'
 
@@ -27,6 +28,22 @@ function setupGoogle(env, secureCookies) {
   }
 }
 
+function validAvatar(value) {
+  if (value === null) return true
+  if (typeof value !== 'string' || value.length > MAX_AVATAR_LENGTH) return false
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value)
+  if (!match) return false
+  const image = Buffer.from(match[1], 'base64')
+  return image.length > 5 && image.toString('base64') === match[1]
+    && image.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+    && image.subarray(-2).equals(Buffer.from([0xff, 0xd9]))
+}
+
+function publicProfile(account, profile) {
+  const { id, name, email } = account
+  return { id, name: profile?.name ?? name, email, avatar: profile?.avatar ?? null }
+}
+
 export function createAuth(execute, boards, {
   env = process.env,
   secureCookies = true,
@@ -48,6 +65,9 @@ export function createAuth(execute, boards, {
       )`)
       await execute(`CREATE TABLE IF NOT EXISTS oauth_requests (
         id TEXT PRIMARY KEY, verifier TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL
+      )`)
+      await execute(`CREATE TABLE IF NOT EXISTS account_profiles (
+        board_id TEXT PRIMARY KEY, name TEXT, avatar TEXT
       )`)
     })().catch((error) => {
       schemaReady = undefined
@@ -150,6 +170,37 @@ export function createAuth(execute, boards, {
     return json({ error: 'Papan sedang berubah. Coba gabungkan lagi.' }, 409)
   }
 
+  async function saveProfile(request, account) {
+    if (!account) return json({ error: 'Masuk untuk mengubah profil.' }, 401)
+
+    let body
+    try {
+      const text = await request.text()
+      if (text.length > MAX_AVATAR_LENGTH + 1024) return json({ error: 'Foto profil terlalu besar.' }, 413)
+      body = JSON.parse(text)
+    } catch {
+      return json({ error: 'Data profil tidak valid.' }, 400)
+    }
+    if (body?.accountId !== account.id) return json({ error: 'Sesi akun berubah. Muat ulang halaman dan coba lagi.' }, 409)
+    const hasName = Object.hasOwn(body ?? {}, 'name')
+    const hasAvatar = Object.hasOwn(body ?? {}, 'avatar')
+    if (!hasName && !hasAvatar) return json({ error: 'Tidak ada perubahan profil.' }, 422)
+    const name = hasName ? cleanProfileName(body.name) : null
+    if (hasName && (!name || name.length > MAX_PROFILE_NAME || /\p{Cc}/u.test(name))) {
+      return json({ error: `Nama harus berisi 1 sampai ${MAX_PROFILE_NAME} karakter.` }, 422)
+    }
+    if (hasAvatar && !validAvatar(body.avatar)) return json({ error: 'Foto profil tidak valid atau terlalu besar.' }, 422)
+
+    const [profile] = await execute(`
+      INSERT INTO account_profiles (board_id, name, avatar) VALUES (?, ?, ?)
+      ON CONFLICT (board_id) DO UPDATE SET
+        name = COALESCE(excluded.name, account_profiles.name),
+        avatar = CASE WHEN ? THEN excluded.avatar ELSE account_profiles.avatar END
+      RETURNING name, avatar
+    `, [account.id, name, hasAvatar ? body.avatar : null, Number(hasAvatar)])
+    return json({ user: publicProfile(account, profile) })
+  }
+
   async function handle(request, pathname) {
     if (pathname === '/api/auth-callback') {
       return request.method === 'GET' ? callback(request) : json({ error: 'Metode tidak diizinkan.' }, 405, { Allow: 'GET' })
@@ -163,8 +214,8 @@ export function createAuth(execute, boards, {
       const guest = await guestTasks(request)
       const board = guest.length ? await boards.load(account.id) : null
       const guestTaskCount = missingTasks(board ? JSON.parse(board.tasks) : [], guest).length
-      const { id, name, email } = account
-      return json({ configured: !!google, user: { id, name, email }, guestTaskCount })
+      const [profile] = await execute('SELECT name, avatar FROM account_profiles WHERE board_id = ?', [account.id])
+      return json({ configured: !!google, user: publicProfile(account, profile), guestTaskCount })
     }
 
     if (request.method !== 'POST') return json({ error: 'Metode tidak diizinkan.' }, 405, { Allow: 'GET, POST' })
@@ -179,6 +230,7 @@ export function createAuth(execute, boards, {
     if (action === 'merge-guest') {
       return account ? mergeGuest(request, account) : json({ error: 'Masuk untuk menggabungkan tugas.' }, 401)
     }
+    if (action === 'profile') return saveProfile(request, account)
     return json({ error: 'Aksi tidak ditemukan.' }, 404)
   }
 

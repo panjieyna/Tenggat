@@ -1,5 +1,5 @@
 import { computed, reactive, ref } from 'vue'
-import { daysUntil } from '../utils/dates.js'
+import { compareDeadlines, daysUntil, isDeadlineOverdue } from '../utils/dates.js'
 import { getBrowserStorage, loadTasks, parseImport, saveTasks } from '../utils/storage.js'
 import { buildSampleTasks } from '../utils/samples.js'
 import { validateTask } from '../utils/validators.js'
@@ -50,8 +50,8 @@ export function createTaskStore(storage = getBrowserStorage(), initialTasks = lo
       return true
     })
     const sorters = {
-      deadline: (a, b) => a.deadline.localeCompare(b.deadline) || PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority],
-      priority: (a, b) => PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority] || a.deadline.localeCompare(b.deadline),
+      deadline: (a, b) => compareDeadlines(a, b) || PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority],
+      priority: (a, b) => PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority] || compareDeadlines(a, b),
       newest: (a, b) => b.createdAt - a.createdAt,
     }
     return [...list].sort(sorters[filters.sort] ?? sorters.deadline)
@@ -64,11 +64,13 @@ export function createTaskStore(storage = getBrowserStorage(), initialTasks = lo
   const stats = computed(() => {
     const all = tasks.value
     const active = all.filter((t) => t.status !== 'done')
-    const overdue = active.filter((t) => daysUntil(t.deadline, today.value) < 0).length
-    const dueSoon = active.filter((t) => {
-      const d = daysUntil(t.deadline, today.value)
-      return d >= 0 && d <= 3
-    }).length
+    let overdue = 0
+    let dueSoon = 0
+    for (const task of active) {
+      const days = daysUntil(task.deadline, today.value)
+      if (isDeadlineOverdue(days, task.deadlineTime, today.value)) overdue += 1
+      else if (days !== null && days <= 3) dueSoon += 1
+    }
     const done = all.length - active.length
     return {
       total: all.length,

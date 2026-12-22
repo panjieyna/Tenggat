@@ -1,4 +1,4 @@
-import { toISODate } from './dates.js'
+import { dateInJakarta, parseISODate, toISODate } from './dates.js'
 
 const offset = (days, base) => {
   const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days)
@@ -6,7 +6,8 @@ const offset = (days, base) => {
 }
 
 /** Contoh data agar pengguna baru dapat langsung mencoba fitur aplikasi. */
-export function buildSampleTasks(base = new Date()) {
+export function buildSampleTasks(now = new Date()) {
+  const base = parseISODate(dateInJakarta(now))
   return [
     { title: 'Laporan praktikum basis data', course: 'Basis Data', description: 'ERD dan query join untuk studi kasus perpustakaan.', deadline: offset(-1, base), priority: 'tinggi', status: 'doing' },
     { title: 'Proposal proyek aplikasi web', course: 'Pengembangan Aplikasi Berbasis Web', description: 'Minimal lima halaman, memuat gambar dan contoh kode.', deadline: offset(2, base), priority: 'tinggi', status: 'doing' },

@@ -1,7 +1,13 @@
-// Utilitas tanggal. Seluruh tenggat disimpan sebagai string "YYYY-MM-DD"
-// (tanggal lokal) agar tidak terpengaruh pergeseran zona waktu.
-
 const MS_PER_DAY = 86_400_000
+const timeZone = 'Asia/Jakarta'
+const jakartaDate = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' })
+const jakartaTime = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const shortDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+const longDate = new Intl.DateTimeFormat('id-ID', { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
+export const dateInJakarta = (date) => jakartaDate.format(date)
+export const timeInJakarta = (date) => jakartaTime.format(date)
+export const isDeadlineTime = (time) => typeof time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
 
 export function toISODate(date) {
   const y = date.getFullYear()
@@ -19,27 +25,35 @@ export function parseISODate(value) {
   return sameDay ? date : null
 }
 
-/** Selisih hari antara tenggat dan hari ini (negatif = sudah lewat). */
+/** Selisih tanggal kalender di WIB, tanpa memperhitungkan jam. */
 export function daysUntil(deadline, today = new Date()) {
-  const target = parseISODate(deadline)
-  if (!target) return null
-  const base = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  return Math.round((target - base) / MS_PER_DAY)
+  if (!parseISODate(deadline)) return null
+  return (Date.parse(deadline) - Date.parse(dateInJakarta(today))) / MS_PER_DAY
 }
 
-export function describeDeadline(days) {
+export function isDeadlineOverdue(days, time, now) {
+  return days < 0 || (days === 0 && !!time && time <= timeInJakarta(now))
+}
+
+export function compareDeadlines(a, b) {
+  return a.deadline.localeCompare(b.deadline)
+    || (a.deadlineTime || '24:00').localeCompare(b.deadlineTime || '24:00')
+}
+
+export function describeDeadline(days, overdue = days < 0) {
   if (days === null || days === undefined) return 'Tanpa tenggat'
   if (days < 0) return `Terlambat ${Math.abs(days)} hari`
+  if (overdue) return 'Terlambat'
   if (days === 0) return 'Hari ini'
   if (days === 1) return 'Besok'
   return `${days} hari lagi`
 }
 
 /** Nada visual tenggat: done | overdue | soon | normal. */
-export function deadlineTone(days, status) {
+export function deadlineTone(days, status, overdue = days < 0) {
   if (status === 'done') return 'done'
   if (days === null || days === undefined) return 'normal'
-  if (days < 0) return 'overdue'
+  if (overdue) return 'overdue'
   if (days <= 2) return 'soon'
   return 'normal'
 }
@@ -47,9 +61,14 @@ export function deadlineTone(days, status) {
 export function formatDateID(value) {
   const date = parseISODate(value)
   if (!date) return '-'
-  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
+  return shortDate.format(date)
+}
+
+export function formatDeadlineID(task) {
+  const date = formatDateID(task.deadline)
+  return task.deadlineTime ? `${date} · ${task.deadlineTime} WIB` : date
 }
 
 export function formatLongDateID(date = new Date()) {
-  return new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date)
+  return longDate.format(date)
 }
