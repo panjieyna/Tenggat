@@ -19,7 +19,10 @@ const headline = computed(() => {
 
 <template>
   <section class="summary" aria-labelledby="summary-title">
-    <p class="summary__date">{{ formatLongDateID(today) }}</p>
+    <div class="summary__top">
+      <p class="summary__date">{{ formatLongDateID(today) }}</p>
+      <slot />
+    </div>
     <h2 id="summary-title" class="summary__headline" :class="{ 'summary__headline--alert': stats.overdue }">{{ headline }}</h2>
     <div class="summary__progress-heading">
       <p id="summary-progress-label">Progres penyelesaian tugas</p>

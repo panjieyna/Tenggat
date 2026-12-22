@@ -4,14 +4,15 @@ import { createTaskStore } from './useTasks.js'
 
 const CONNECTION_ERROR = 'Server tugas tidak dapat dihubungi. Coba lagi.'
 
-export function createTaskSync(store, fetchBoard = fetch) {
+export function createTaskSync(store, fetchBoard = fetch, { accountId = null } = {}) {
   const ready = ref(false)
   const busy = ref(false)
   const loadError = ref('')
+  const needsReload = ref(false)
   let version
 
   async function requestBoard(options) {
-    const response = await fetchBoard('/api/tasks', { ...options, signal: AbortSignal.timeout(10_000) })
+    const response = await fetchBoard('/api/tasks', { ...options, signal: AbortSignal.timeout?.(10_000) })
     const body = await response.json().catch(() => null)
     if (!response.ok) {
       const fallback = response.status === 413 ? 'Ukuran papan melebihi batas penyimpanan.' : CONNECTION_ERROR
@@ -21,6 +22,11 @@ export function createTaskSync(store, fetchBoard = fetch) {
     // Proxy dapat mengubah ETag menjadi weak saat mengompresi respons.
     const boardVersion = body?.version ?? response.headers.get('etag')
     if (typeof boardVersion !== 'string' || !boardVersion || !Array.isArray(body?.tasks)) throw new Error(CONNECTION_ERROR)
+    if ((body.accountId ?? null) !== accountId) {
+      needsReload.value = true
+      if (accountId) store.replaceTasks([])
+      throw Object.assign(new Error('Sesi akun berubah. Muat ulang halaman untuk membuka papanmu.'), { status: 409 })
+    }
     return { ...body, version: boardVersion }
   }
 
@@ -44,7 +50,7 @@ export function createTaskSync(store, fetchBoard = fetch) {
     loadError.value = ''
     try {
       let board = await requestBoard()
-      if (!board.initialized && store.tasks.value.length) {
+      if (!accountId && !board.initialized && store.tasks.value.length) {
         board = await saveBoard(store.tasks.value, board.version)
       }
       applyBoard(board)
@@ -74,9 +80,9 @@ export function createTaskSync(store, fetchBoard = fetch) {
       if (error.status === 412) {
         try {
           applyBoard(await requestBoard())
-        } catch {
+        } catch (refreshError) {
           ready.value = false
-          loadError.value = CONNECTION_ERROR
+          loadError.value = refreshError.status ? refreshError.message : CONNECTION_ERROR
         }
       }
       throw new Error(error.status ? error.message : CONNECTION_ERROR)
@@ -85,5 +91,5 @@ export function createTaskSync(store, fetchBoard = fetch) {
     }
   }
 
-  return { ready, busy, loadError, connect, change }
+  return { ready, busy, loadError, needsReload, connect, change }
 }

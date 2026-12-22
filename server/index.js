@@ -1,8 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { createApi, MAX_BOARD_BYTES } from './api.js'
-import { createSqliteBoardStore } from './boards.js'
+import { MAX_BOARD_BYTES } from './api.js'
+import { createServerRoutes } from './routes.js'
 
 const apiOnly = process.argv.includes('--api-only')
 const local = apiOnly || process.argv.includes('--local')
@@ -31,9 +31,9 @@ if (!apiOnly) {
 mkdirSync(dirname(dbPath), { recursive: true })
 const db = new Database(dbPath)
 db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;')
-const boards = createSqliteBoardStore(db)
+const execute = (sql, args = []) => db.query(sql).all(...args)
+const { boards, handle } = createServerRoutes(execute, { secureCookies: !local })
 await boards.check()
-const api = createApi(boards, { secureCookies: !local })
 
 const server = Bun.serve({
   hostname,
@@ -42,7 +42,7 @@ const server = Bun.serve({
   maxRequestBodySize: MAX_BOARD_BYTES,
   async fetch(request) {
     const { pathname } = new URL(request.url)
-    if (pathname === '/api' || pathname.startsWith('/api/')) return api(request, pathname)
+    if (pathname === '/api' || pathname.startsWith('/api/')) return handle(request, pathname)
 
     const file = assets.get(pathname)
     if (file && ['GET', 'HEAD'].includes(request.method)) {

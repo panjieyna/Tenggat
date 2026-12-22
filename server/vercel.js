@@ -1,6 +1,6 @@
 import { createClient } from '@libsql/client/web'
-import { createApi, json } from './api.js'
-import { createBoardStore } from './boards.js'
+import { json } from './api.js'
+import { createServerRoutes } from './routes.js'
 
 const MAX_VERCEL_BOARD_BYTES = 4_000_000
 let api
@@ -11,11 +11,11 @@ function getApi() {
   if (!url || !authToken) return null
 
   const client = createClient({ url: url.replace(/^libsql:/, 'https:'), authToken })
-  const boards = createBoardStore(async (sql, args = []) => {
+  const execute = async (sql, args = []) => {
     const result = await client.execute({ sql, args })
     return result.rows
-  })
-  api = createApi(boards, { maxBoardBytes: MAX_VERCEL_BOARD_BYTES })
+  }
+  api = createServerRoutes(execute, { maxBoardBytes: MAX_VERCEL_BOARD_BYTES }).handle
   return api
 }
 

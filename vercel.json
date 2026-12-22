@@ -3,6 +3,7 @@
   "installCommand": "npm ci --include=dev",
   "buildCommand": "npm exec -- vite build",
   "outputDirectory": "dist",
+  "crons": [{ "path": "/api/reminder-cron", "schedule": "0 1 * * *" }],
   "functions": {
     "api/*.js": {
       "installCommand": "npm ci --include=dev"

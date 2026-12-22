@@ -2,21 +2,31 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useTasks, COLUMNS } from './composables/useTasks.js'
 import { useTheme } from './composables/useTheme.js'
+import { logout, mergeGuestTasks, notifyIdentityChange } from './utils/account.js'
 import { MAX_IMPORT_BYTES } from './utils/storage.js'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import FilterBar from './components/FilterBar.vue'
+import ModalShell from './components/ModalShell.vue'
 import SummaryPanel from './components/SummaryPanel.vue'
 import TaskColumn from './components/TaskColumn.vue'
 import TaskForm from './components/TaskForm.vue'
 import TaskHistory from './components/TaskHistory.vue'
+import TaskReminder from './components/TaskReminder.vue'
 
-const props = defineProps({ sync: { type: Object, default: null } })
-const store = useTasks()
+const props = defineProps({
+  sync: { type: Object, default: null },
+  store: { type: Object, default: null },
+  auth: { type: Object, default: null },
+})
+const store = props.store ?? useTasks()
 const { theme, toggle: toggleTheme } = useTheme()
 
 const formTask = ref(null)
 const showForm = ref(false)
 const showHistory = ref(false)
+const showAccount = ref(false)
+const accountBusy = ref(false)
+const guestTaskCount = ref(props.auth?.guestTaskCount ?? 0)
 const pendingDelete = ref(null)
 const confirmClear = ref(false)
 const fileInput = ref(null)
@@ -87,6 +97,43 @@ async function confirmClearAll() {
   notify('Semua tugas dihapus.')
 }
 
+async function mergeOldBoard() {
+  accountBusy.value = true
+  try {
+    const { added } = await mergeGuestTasks()
+    await props.sync?.connect()
+    guestTaskCount.value = 0
+    notify(added ? `${added} tugas digabungkan ke akun.` : 'Semua tugas dari papan lama sudah ada di akun.')
+  } catch (error) {
+    notify(error.message, 'error')
+  } finally {
+    accountBusy.value = false
+  }
+}
+
+async function signOut() {
+  accountBusy.value = true
+  try {
+    await logout()
+    notifyIdentityChange()
+    window.location.assign('/')
+  } catch (error) {
+    notify(error.message, 'error')
+    accountBusy.value = false
+  }
+}
+
+function refreshBoard() {
+  if (props.sync?.needsReload?.value) window.location.reload()
+  else return props.sync?.connect()
+}
+
+function refreshAccountBoard() {
+  if (props.auth?.user && document.visibilityState === 'visible' && !showForm.value && !pendingDelete.value && !confirmClear.value) {
+    props.sync?.connect()
+  }
+}
+
 function exportData() {
   const blob = new Blob([store.exportJSON()], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -118,8 +165,12 @@ async function onImportFile(event) {
 onMounted(() => {
   props.sync?.connect()
   timer = setInterval(store.refreshToday, 60_000)
+  document.addEventListener('visibilitychange', refreshAccountBoard)
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', refreshAccountBoard)
+})
 </script>
 
 <template>
@@ -132,29 +183,48 @@ onBeforeUnmount(() => clearInterval(timer))
         <p class="brand__tag">Pengelola tugas kuliah</p>
       </div>
     </div>
+    <div class="topbar__utilities">
+      <button v-if="auth?.user" class="btn btn--ghost topbar__account" type="button" aria-haspopup="dialog"
+        @click="showAccount = true">Profil</button>
+      <a v-else-if="auth" class="btn btn--ghost topbar__account" href="/?masuk=1">Masuk</a>
+      <button class="icon-btn topbar__theme" type="button" aria-label="Mode gelap" :aria-pressed="theme === 'dark'"
+        :title="theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'" @click="toggleTheme">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+          stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18h6m-5 3h4m1-6v-1a3.5 3.5 0 0 1 1.12-2.46 5.5 5.5 0 1 0-8.24 0A3.5 3.5 0 0 1 9 14v1z" />
+        </svg>
+      </button>
+    </div>
     <div class="topbar__actions">
       <button class="btn btn--ghost" type="button" aria-haspopup="dialog" @click="showHistory = true">Riwayat tugas</button>
-      <button class="btn btn--ghost" type="button" :aria-pressed="theme === 'dark'" @click="toggleTheme">
-        {{ theme === 'dark' ? 'Mode terang' : 'Mode gelap' }}
-      </button>
+      <button class="btn btn--primary" type="button" :disabled="!canChange" @click="openCreate">Tambah tugas</button>
       <button class="btn btn--ghost" type="button" :disabled="isEmpty" @click="exportData">Ekspor</button>
       <button class="btn btn--ghost" type="button" :disabled="!canChange" @click="fileInput.click()">Impor</button>
       <input ref="fileInput" class="visually-hidden" type="file" accept="application/json,.json" aria-label="Pilih berkas JSON untuk diimpor" @change="onImportFile" />
-      <button class="btn btn--primary" type="button" :disabled="!canChange" @click="openCreate">Tambah tugas</button>
     </div>
   </header>
 
   <main class="page">
     <div v-if="sync?.loadError.value" class="banner">
       <p role="alert">{{ sync.loadError.value }}</p>
-      <button class="btn btn--ghost" type="button" @click="sync.connect">Coba lagi</button>
+      <button class="btn btn--ghost" type="button" @click="refreshBoard">{{ sync.needsReload?.value ? 'Muat ulang' : 'Coba lagi' }}</button>
     </div>
     <p v-else-if="sync && !sync.ready.value" class="muted" role="status">Memuat papan dari server…</p>
     <p v-if="store.lastSaveFailed.value" class="banner" role="alert">
       {{ sync ? 'Salinan lokal tidak dapat disimpan di peramban ini.' : 'Data tidak dapat disimpan di peramban ini. Ekspor data secara berkala agar tidak hilang.' }}
     </p>
 
-    <SummaryPanel :stats="store.stats.value" :today="store.today.value" />
+    <SummaryPanel :stats="store.stats.value" :today="store.today.value">
+      <TaskReminder />
+    </SummaryPanel>
+
+    <section v-if="guestTaskCount" class="account-transfer" aria-labelledby="account-transfer-title">
+      <div>
+        <h2 id="account-transfer-title">Bawa tugas dari papan lama</h2>
+        <p class="muted">Ada {{ guestTaskCount }} tugas di peramban ini yang bisa ditambahkan ke akunmu.</p>
+      </div>
+      <button class="btn btn--ghost" type="button" :disabled="accountBusy || !canChange" @click="mergeOldBoard">Gabungkan tugas</button>
+    </section>
 
     <FilterBar :filters="store.filters" :courses="store.courses.value" :active="filtersActive" @reset="store.resetFilters" />
 
@@ -178,13 +248,21 @@ onBeforeUnmount(() => clearInterval(timer))
         <button class="btn btn--ghost" type="button" aria-haspopup="dialog" @click="showHistory = true">Buka riwayat tugas</button>
       </section>
       <p class="footnote">
-        <span v-if="sync?.ready.value">{{ sync.busy.value ? 'Menyimpan perubahan…' : 'Papan tersimpan di server untuk peramban ini.' }}</span>
+        <span v-if="sync?.ready.value && sync.busy.value">Menyimpan perubahan…</span>
+        <span v-else-if="sync?.ready.value">{{ auth?.user ? 'Papan tersimpan di akunmu.' : 'Papan tersimpan di server untuk peramban ini.' }}</span>
         <span v-else-if="!sync">Data tersimpan di peramban ini.</span>
         <button class="text-btn text-btn--danger" type="button" :disabled="!canChange" @click="confirmClear = true">Hapus semua tugas</button>
       </p>
     </template>
   </main>
 
+  <ModalShell v-if="showAccount && auth?.user" title="Profil Tenggat" @close="showAccount = false">
+    <p><strong>{{ auth.user.name }}</strong></p>
+    <p class="muted account-email">{{ auth.user.email }}</p>
+    <footer class="modal__actions">
+      <button class="btn btn--ghost" type="button" :disabled="accountBusy || sync?.busy.value" @click="signOut">Keluar</button>
+    </footer>
+  </ModalShell>
   <TaskHistory v-if="showHistory" :tasks="store.completedTasks.value" :disabled="!canChange"
     @toggle-archive="toggleArchived" @close="showHistory = false" />
   <TaskForm v-if="showForm" :task="formTask" :courses="store.courses.value" :today="store.today.value"

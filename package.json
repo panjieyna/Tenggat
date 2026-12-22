@@ -4,6 +4,7 @@
   "private": true,
   "description": "Tenggat - pengelola tugas kuliah berbasis Vue 3 dan Bun",
   "type": "module",
+  "engines": { "node": ">=22.12.0" },
   "scripts": {
     "dev": "bun run --parallel dev:api dev:web",
     "dev:api": "bun --watch server/index.js --api-only",
@@ -11,13 +12,15 @@
     "build": "bunx --bun vite build",
     "start": "bun server/index.js",
     "preview": "bun server/index.js --local",
-    "test": "bunx --bun vitest run && bun test server/sync.test.js"
+    "test": "bunx --bun vitest run && bun test server"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
     "@libsql/client": "^0.18.0",
-    "vue": "^3.5.44"
+    "google-auth-library": "^11.4.1",
+    "vue": "^3.5.44",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.10",

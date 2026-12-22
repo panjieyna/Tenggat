@@ -88,7 +88,7 @@ with sync_playwright() as p:
     page.get_by_role('button', name='Mode gelap').click()
     check('Mode gelap aktif', page.evaluate("document.documentElement.dataset.theme")=='dark')
     page.screenshot(path=OUT+'05-mode-gelap.png', full_page=True)
-    page.get_by_role('button', name='Mode terang').click()
+    page.get_by_role('button', name='Mode gelap', pressed=True).click()
 
     # mobile
     m=b.new_context(viewport={'width':390,'height':844}, device_scale_factor=2, locale='id-ID'); mp=m.new_page()

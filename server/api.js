@@ -1,5 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { normalizeTask } from '../src/utils/storage.js'
+import { boardCookieName, boardId, isSameOrigin, readBoardToken } from './boardSession.js'
 
 export const MAX_BOARD_BYTES = 5_000_000
 const COOKIE_AGE = 60 * 60 * 24 * 365
@@ -11,17 +12,10 @@ export function json(body, status = 200, headers = {}) {
   })
 }
 
-function boardToken(request, name) {
-  const prefix = `${name}=`
-  const token = request.headers.get('cookie')?.split(';')
-    .map((cookie) => cookie.trim()).find((cookie) => cookie.startsWith(prefix))?.slice(prefix.length)
-  return /^[a-f0-9]{64}$/.test(token ?? '') ? token : undefined
-}
-
 const etag = (board, revision) => `"${board}:${revision}"`
 
-export function createApi(boards, { secureCookies = true, maxBoardBytes = MAX_BOARD_BYTES } = {}) {
-  const cookieName = secureCookies ? '__Host-tenggat_board' : 'tenggat_board'
+export function createApi(boards, { secureCookies = true, maxBoardBytes = MAX_BOARD_BYTES, getAccount = () => null } = {}) {
+  const cookieName = boardCookieName(secureCookies)
   const stale = () => json({ error: 'Data papan sudah berubah. Muat data terbaru lalu coba lagi.' }, 412)
 
   return async (request, pathname) => {
@@ -33,26 +27,27 @@ export function createApi(boards, { secureCookies = true, maxBoardBytes = MAX_BO
     if (!['GET', 'PUT'].includes(request.method)) {
       return json({ error: 'Metode tidak diizinkan.' }, 405, { Allow: 'GET, PUT' })
     }
-    const site = request.headers.get('sec-fetch-site')
-    if (site && !['same-origin', 'none'].includes(site)) {
+    if (!isSameOrigin(request)) {
       return json({ error: 'Asal permintaan tidak diizinkan.' }, 403)
     }
 
-    const token = boardToken(request, cookieName)
-    if (!token && request.method === 'PUT') {
+    const account = await getAccount(request)
+    const token = readBoardToken(request, cookieName)
+    if (!account && !token && request.method === 'PUT') {
       return json({ error: 'Sesi papan tidak tersedia. Pastikan cookie diizinkan.' }, 401)
     }
-    const session = token ?? randomBytes(32).toString('hex')
-    const board = createHash('sha256').update(session).digest('hex')
+    const session = token ?? (account ? null : randomBytes(32).toString('hex'))
+    const accountId = account?.id ?? null
+    const board = accountId ?? boardId(session)
 
     if (request.method === 'GET') {
       const stored = await boards.load(board)
       const version = etag(board, stored?.revision ?? 0)
       const headers = { ETag: version }
-      if (!token) {
+      if (!account && !token) {
         headers['Set-Cookie'] = `${cookieName}=${session}; Path=/; Max-Age=${COOKIE_AGE}; HttpOnly; SameSite=Strict${secureCookies ? '; Secure' : ''}`
       }
-      return json({ tasks: stored ? JSON.parse(stored.tasks) : [], initialized: !!stored, version }, 200, headers)
+      return json({ tasks: stored ? JSON.parse(stored.tasks) : [], initialized: !!stored, version, accountId }, 200, headers)
     }
 
     const version = request.headers.get('if-match')
@@ -90,6 +85,6 @@ export function createApi(boards, { secureCookies = true, maxBoardBytes = MAX_BO
     const savedRevision = await boards.save(board, revision, serialized)
     if (savedRevision === null) return stale()
     const nextVersion = etag(board, savedRevision)
-    return json({ tasks, version: nextVersion }, 200, { ETag: nextVersion })
+    return json({ tasks, version: nextVersion, accountId }, 200, { ETag: nextVersion })
   }
 }
