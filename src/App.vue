@@ -206,12 +206,15 @@ onBeforeUnmount(() => {
         <p class="brand__tag">Pengelola tugas kuliah</p>
       </div>
     </div>
+    <div class="topbar__actions">
+      <button class="btn btn--ghost" type="button" aria-haspopup="dialog" @click="showHistory = true">Riwayat tugas</button>
+      <button class="btn btn--primary" type="button" :disabled="!canChange" @click="openCreate">Tambah tugas</button>
+      <button class="btn btn--ghost" type="button" :disabled="isEmpty" @click="exportData">Ekspor</button>
+      <button class="btn btn--ghost" type="button" :disabled="!canChange" @click="fileInput.click()">Impor</button>
+      <input ref="fileInput" class="visually-hidden" type="file" accept="application/json,.json" aria-label="Pilih berkas JSON untuk diimpor" @change="onImportFile" />
+    </div>
     <div class="topbar__utilities">
-      <button v-if="accountUser" class="icon-btn topbar__profile" type="button" aria-label="Profil akun"
-        aria-haspopup="dialog" :title="accountUser.name" @click="showAccount = true">
-        <ProfileAvatar :photo="accountUser.avatar" />
-      </button>
-      <a v-else-if="auth" class="btn btn--ghost topbar__account" href="/?masuk=1">Masuk</a>
+      <a v-if="auth && !accountUser" class="btn btn--ghost topbar__account" href="/?masuk=1">Masuk</a>
       <button class="icon-btn topbar__theme" type="button" aria-label="Mode gelap" :aria-pressed="theme === 'dark'"
         :title="theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'" @click="toggleTheme">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
@@ -219,13 +222,13 @@ onBeforeUnmount(() => {
           <path d="M9 18h6m-5 3h4m1-6v-1a3.5 3.5 0 0 1 1.12-2.46 5.5 5.5 0 1 0-8.24 0A3.5 3.5 0 0 1 9 14v1z" />
         </svg>
       </button>
-    </div>
-    <div class="topbar__actions">
-      <button class="btn btn--ghost" type="button" aria-haspopup="dialog" @click="showHistory = true">Riwayat tugas</button>
-      <button class="btn btn--primary" type="button" :disabled="!canChange" @click="openCreate">Tambah tugas</button>
-      <button class="btn btn--ghost" type="button" :disabled="isEmpty" @click="exportData">Ekspor</button>
-      <button class="btn btn--ghost" type="button" :disabled="!canChange" @click="fileInput.click()">Impor</button>
-      <input ref="fileInput" class="visually-hidden" type="file" accept="application/json,.json" aria-label="Pilih berkas JSON untuk diimpor" @change="onImportFile" />
+      <template v-if="accountUser">
+        <span class="topbar__divider" aria-hidden="true" />
+        <button class="icon-btn topbar__profile" type="button" aria-label="Profil akun"
+          aria-haspopup="dialog" :title="accountUser.name" @click="showAccount = true">
+          <ProfileAvatar :photo="accountUser.avatar" />
+        </button>
+      </template>
     </div>
   </header>
 
