@@ -20,10 +20,21 @@ describe('TaskCard', () => {
   })
   it('memancarkan tujuan status dan tindakan hapus', async () => {
     const w = mount(TaskCard, { props: { task, today } })
-    await w.findAll('.card__status-actions button').find((button) => button.text() === 'Tandai selesai').trigger('click')
+    await w.findAll('.card__status-actions button').find((button) => button.text() === 'Selesai').trigger('click')
     expect(w.emitted('change-status')).toEqual([['done']])
     await w.findAll('.text-btn')[1].trigger('click')
     expect(w.emitted('remove')).toHaveLength(1)
+  })
+  it.each([
+    ['todo', ['Sedang dikerjakan', 'Selesai'], ['doing', 'done']],
+    ['doing', ['Akan dikerjakan', 'Selesai'], ['todo', 'done']],
+    ['done', ['Akan dikerjakan', 'Sedang dikerjakan'], ['todo', 'doing']],
+  ])('menampilkan dua tujuan langsung dari status %s', async (status, labels, destinations) => {
+    const w = mount(TaskCard, { props: { task: { ...task, status }, today } })
+    const buttons = w.findAll('.card__status-actions button')
+    expect(buttons.map((button) => button.text())).toEqual(labels)
+    for (const button of buttons) await button.trigger('click')
+    expect(w.emitted('change-status')).toEqual(destinations.map((destination) => [destination]))
   })
   it('menonaktifkan tindakan status ketika perubahan belum bisa disimpan', () => {
     const w = mount(TaskCard, { props: { task: { ...task, status: 'todo' }, today, disabled: true } })

@@ -48,7 +48,7 @@ with sync_playwright() as p:
     check('Drag-and-drop memindahkan kartu', page.locator('.column--doing .card', has_text='Implementasi fitur ekspor data').count()==1)
 
     # tombol status
-    page.locator('.column--doing .card', has_text='Implementasi fitur ekspor data').get_by_role('button', name='Tandai selesai').click()
+    page.locator('.column--doing .card', has_text='Implementasi fitur ekspor data').get_by_role('button', name='Selesai', exact=True).click()
     completed_card = page.locator('.column--done .card', has_text='Implementasi fitur ekspor data')
     completed_card.wait_for()
     check('Tombol status memindahkan ke Selesai', completed_card.count()==1)
