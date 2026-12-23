@@ -1,11 +1,15 @@
+self.addEventListener('install', (event) => {
+  event.waitUntil(self.skipWaiting())
+})
+
 self.addEventListener('push', (event) => {
   let payload = {}
   try { payload = event.data?.json() ?? {} } catch { /* Tampilkan pengingat umum. */ }
-  const { body, date } = payload
+  const { body, tag, date } = payload
   event.waitUntil(self.registration.showNotification('Pengingat Tenggat', {
     body: body || 'Buka Tenggat untuk melihat tugas yang mendekati tenggat.',
     icon: '/icon-192.png',
-    tag: date ? `tenggat-${date}` : 'tenggat',
+    tag: tag || (date ? `tenggat-${date}` : 'tenggat'),
   }))
 })
 

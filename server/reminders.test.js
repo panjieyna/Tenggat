@@ -18,14 +18,17 @@ const subscription = {
   endpoint: 'https://fcm.googleapis.com/fcm/send/test-tenggat',
   keys: { p256dh: 'A'.repeat(87), auth: 'A'.repeat(22) },
 }
-let db, boards, api, send
+const timedTask = { id: 'laporan', title: 'Laporan praktikum', status: 'doing', deadline: '2026-12-23', deadlineTime: '00:30' }
+const firstReminder = Date.parse('2026-12-22T16:30:00Z')
+let db, boards, api, send, time
 
 beforeEach(() => {
   db = new Database(':memory:')
   const execute = (sql, args = []) => db.query(sql).all(...args)
   boards = createBoardStore(execute)
   send = mock(async () => {})
-  api = createReminderApi(execute, boards, { env, send, now: () => new Date('2026-12-22T18:00:00Z') })
+  time = firstReminder
+  api = createReminderApi(execute, boards, { env, send, now: () => new Date(time) })
 })
 afterEach(() => db.close())
 
@@ -44,24 +47,52 @@ function cron(secret) {
 }
 
 describe('pengingat tenggat', () => {
-  it('menghitung tugas aktif hari ini dan besok dalam WIB, lalu mengirim sekali per hari', async () => {
+  it('mengirim lima pengingat sesuai jam WIB, termasuk yang dimulai sehari sebelumnya', async () => {
     await boards.save(boardId(token), 0, JSON.stringify([
-      { status: 'doing', deadline: '2026-12-23' },
-      { status: 'todo', deadline: '2026-12-23', deadlineTime: '00:30' },
-      { status: 'todo', deadline: '2026-12-24' },
-      { status: 'done', deadline: '2026-12-23' },
-      { status: 'todo', deadline: '2026-12-25' },
+      timedTask,
+      { ...timedTask, id: 'selesai', status: 'done' },
+      { ...timedTask, id: 'tanpa-jam', deadlineTime: '' },
+      { ...timedTask, id: 'tugas-lama', deadlineTime: undefined },
     ]))
     expect((await settings('POST', subscription)).status).toBe(200)
     expect((await cron()).status).toBe(401)
+    time = firstReminder - 60_000
+    expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(0)
 
+    time = firstReminder
     const [first, second] = await Promise.all([cron(env.CRON_SECRET), cron(env.CRON_SECRET)])
     const counts = await Promise.all([first.json(), second.json()])
     expect(counts.map(({ sent }) => sent).sort()).toEqual([0, 1])
     expect(send).toHaveBeenCalledTimes(1)
-    expect(JSON.parse(send.mock.calls[0][1])).toEqual({
-      body: '1 tugas jatuh tempo hari ini. 1 tugas jatuh tempo besok.', date: '2026-12-23',
-    })
+    for (const passed of [30, 40, 50, 55]) {
+      time = firstReminder + passed * 60_000
+      expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(1)
+    }
+    time = firstReminder + 60 * 60_000
+    expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(0)
+    const notifications = send.mock.calls.map(([, json]) => JSON.parse(json))
+    expect(notifications.map(({ body }) => body)).toEqual(['1 jam', '30 menit', '20 menit', '10 menit', '5 menit']
+      .map((lead) => `Laporan praktikum jatuh tempo ${lead} lagi (pukul 00:30 WIB).`))
+    expect(new Set(notifications.map(({ tag }) => tag)).size).toBe(5)
+  })
+
+  it('memisahkan pengiriman per perangkat dan menyesuaikan perubahan pada tugas', async () => {
+    const phone = { ...subscription, endpoint: 'https://fcm.googleapis.com/fcm/send/phone' }
+    const board = boardId(token)
+    await boards.save(board, 0, JSON.stringify([timedTask]))
+    await settings('POST', subscription)
+    await settings('POST', phone)
+    send.mockRejectedValueOnce(Object.assign(new Error('Unavailable'), { statusCode: 503 }))
+    expect(await (await cron(env.CRON_SECRET)).json()).toEqual({ sent: 1, expired: 0, failed: 1 })
+    time += 60_000
+    expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(1)
+
+    await boards.save(board, 1, JSON.stringify([{ ...timedTask, deadlineTime: '00:35' }]))
+    time = firstReminder + 5 * 60_000
+    expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(2)
+    await boards.save(board, 2, JSON.stringify([{ ...timedTask, deadlineTime: '00:35', status: 'done' }]))
+    time = firstReminder + 35 * 60_000
+    expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(0)
   })
 
   it('memisahkan langganan tiap papan dan menghapus langganan yang dinonaktifkan', async () => {
@@ -77,7 +108,7 @@ describe('pengingat tenggat', () => {
   })
 
   it('menghapus langganan yang sudah tidak berlaku pada layanan push', async () => {
-    await boards.save(boardId(token), 0, JSON.stringify([{ status: 'todo', deadline: '2026-12-23' }]))
+    await boards.save(boardId(token), 0, JSON.stringify([timedTask]))
     await settings('POST', subscription)
     send.mockRejectedValueOnce(Object.assign(new Error('Gone'), { statusCode: 410 }))
     expect(await (await cron(env.CRON_SECRET)).json()).toEqual({ sent: 0, expired: 1, failed: 0 })

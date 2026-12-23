@@ -2,9 +2,11 @@ import { timingSafeEqual } from 'node:crypto'
 import { sendNotification } from 'web-push'
 import { json } from './api.js'
 import { boardCookieName, boardId, isSameOrigin, readBoardToken } from './boardSession.js'
-import { dateInJakarta, timeInJakarta } from '../src/utils/dates.js'
 
-const ONE_DAY = 86_400_000
+const REMINDER_OFFSETS = [60, 30, 20, 10, 5]
+const DELIVERY_WINDOW = 120
+const DELIVERY_LEASE = 30
+const HISTORY_RETENTION = 86_400
 
 function validPushEndpoint(endpoint) {
   if (typeof endpoint !== 'string' || endpoint.length > 2048) return false
@@ -39,21 +41,91 @@ export function createReminderApi(execute, boards, {
   const { WEB_PUSH_PUBLIC_KEY: publicKey, WEB_PUSH_PRIVATE_KEY: privateKey, WEB_PUSH_SUBJECT: subject, CRON_SECRET: cronSecret } = env
   const configured = !!(publicKey && privateKey && subject && cronSecret)
   const cookieName = boardCookieName(secureCookies)
+  // Langganan akun berhenti ketika sesi tempat langganan dibuat berakhir.
+  const activeSession = auth ? `AND (
+    json_extract(s.subscription, '$.session_id') IS NULL OR EXISTS (
+      SELECT 1 FROM auth_sessions AS a
+      WHERE a.id = json_extract(s.subscription, '$.session_id') AND a.expires_at > ?
+    )
+  )` : ''
   let schemaReady
 
   function initialize() {
-    schemaReady ??= Promise.resolve().then(() => execute(`
-      CREATE TABLE IF NOT EXISTS reminder_subscriptions (
-        endpoint TEXT PRIMARY KEY,
-        board_id TEXT NOT NULL,
-        subscription TEXT NOT NULL,
-        last_sent_on TEXT
-      )
-    `)).catch((error) => {
+    schemaReady ??= (async () => {
+      await execute(`
+        CREATE TABLE IF NOT EXISTS reminder_subscriptions (
+          endpoint TEXT PRIMARY KEY,
+          board_id TEXT NOT NULL,
+          subscription TEXT NOT NULL
+        )
+      `)
+      await execute(`
+        CREATE TABLE IF NOT EXISTS reminder_deliveries (
+          id TEXT PRIMARY KEY,
+          due_at INTEGER NOT NULL,
+          claim_until INTEGER NOT NULL,
+          sent INTEGER NOT NULL DEFAULT 0
+        )
+      `)
+      await execute('CREATE INDEX IF NOT EXISTS reminder_deliveries_due_at ON reminder_deliveries(due_at)')
+    })().catch((error) => {
       schemaReady = undefined
       throw error
     })
     return schemaReady
+  }
+
+  async function deliver(item, results) {
+    const { endpoint, board_id: board, subscription, revision, task_id: taskId, title, deadline_time: time,
+      deadline_at: deadline, minutes, due_at: dueAt } = item
+    const timestamp = now().getTime()
+    const current = Math.floor(timestamp / 1000)
+    const ttl = dueAt + DELIVERY_WINDOW - current
+    if (ttl <= 0) return
+
+    const id = boardId(JSON.stringify([endpoint, board, taskId, deadline, minutes]))
+    const lease = current + DELIVERY_LEASE
+    const [claim] = await execute(`
+      INSERT INTO reminder_deliveries (id, due_at, claim_until)
+      SELECT ?, ?, ? WHERE EXISTS (
+        SELECT 1 FROM reminder_subscriptions AS s JOIN boards AS b ON s.board_id = b.id
+        WHERE s.endpoint = ? AND s.board_id = ? AND s.subscription = ? AND b.revision = ?
+          ${activeSession}
+      )
+      ON CONFLICT (id) DO UPDATE SET claim_until = excluded.claim_until
+      WHERE reminder_deliveries.sent = 0 AND reminder_deliveries.claim_until <= ?
+      RETURNING id
+    `, [id, dueAt, lease, endpoint, board, subscription, revision, ...(auth ? [timestamp] : []), current])
+    if (!claim) return
+
+    const minutesLeft = Math.ceil((deadline - current) / 60)
+    const remaining = minutesLeft === 60 ? '1 jam' : `${minutesLeft} menit`
+    const tag = `tenggat-${id.slice(0, 24)}`
+    try {
+      const target = readSubscription(JSON.parse(subscription))
+      if (!target) throw new Error('Langganan pengingat tidak valid')
+      await send(target, JSON.stringify({
+        body: `${title} jatuh tempo ${remaining} lagi (pukul ${time} WIB).`,
+        tag,
+      }), {
+        vapidDetails: { publicKey, privateKey, subject },
+        TTL: ttl,
+        timeout: 5000,
+        topic: tag,
+      })
+    } catch (error) {
+      await execute('DELETE FROM reminder_deliveries WHERE id = ? AND claim_until = ? AND sent = 0', [id, lease])
+      if (error.statusCode === 404 || error.statusCode === 410) {
+        await execute('DELETE FROM reminder_subscriptions WHERE endpoint = ? AND board_id = ? AND subscription = ?',
+          [endpoint, board, subscription])
+        results.expired += 1
+      } else {
+        results.failed += 1
+      }
+      return
+    }
+    await execute('UPDATE reminder_deliveries SET sent = 1 WHERE id = ? AND claim_until = ?', [id, lease])
+    results.sent += 1
   }
 
   async function dispatch(request) {
@@ -68,67 +140,32 @@ export function createReminderApi(execute, boards, {
     await boards.check()
     await auth?.initialize()
     await initialize()
-    const time = now()
-    const today = dateInJakarta(time)
-    const tomorrow = dateInJakarta(new Date(time.getTime() + ONE_DAY))
-    // Langganan akun ikut berhenti ketika sesi tempat langganan dibuat berakhir.
-    const activeSessions = auth ? `AND (
-      json_extract(s.subscription, '$.session_id') IS NULL OR EXISTS (
-        SELECT 1 FROM auth_sessions AS a
-        WHERE a.id = json_extract(s.subscription, '$.session_id') AND a.expires_at > ?
-      )
-    )` : ''
+    const timestamp = now().getTime()
+    const current = Math.floor(timestamp / 1000)
+    await execute('DELETE FROM reminder_deliveries WHERE due_at < ?', [current - HISTORY_RETENTION])
     const due = await execute(`
-      SELECT s.endpoint, s.board_id, s.subscription,
-        SUM(json_extract(t.value, '$.deadline') = ?) AS due_today,
-        SUM(json_extract(t.value, '$.deadline') = ?) AS due_tomorrow
-      FROM reminder_subscriptions AS s
-      JOIN boards AS b ON s.board_id = b.id
-      JOIN json_each(b.tasks) AS t
-      WHERE (s.last_sent_on IS NULL OR s.last_sent_on < ?)
-        AND json_extract(t.value, '$.status') IN ('todo', 'doing')
-        AND json_extract(t.value, '$.deadline') IN (?, ?)
-        AND (json_extract(t.value, '$.deadline') = ?
-          OR COALESCE(NULLIF(json_extract(t.value, '$.deadlineTime'), ''), '24:00') > ?)
-        ${activeSessions}
-      GROUP BY s.endpoint
-    `, [today, tomorrow, today, today, tomorrow, tomorrow, timeInJakarta(time), ...(auth ? [time.getTime()] : [])])
+      WITH offsets(minutes) AS (VALUES ${REMINDER_OFFSETS.map((offset) => `(${offset})`).join(', ')}),
+      timed_tasks AS (
+        SELECT s.endpoint, s.board_id, s.subscription, b.revision,
+          json_extract(t.value, '$.id') AS task_id, json_extract(t.value, '$.title') AS title,
+          json_extract(t.value, '$.deadlineTime') AS deadline_time,
+          unixepoch(json_extract(t.value, '$.deadline') || 'T' || json_extract(t.value, '$.deadlineTime') || ':00+07:00') AS deadline_at
+        FROM reminder_subscriptions AS s
+        JOIN boards AS b ON s.board_id = b.id
+        JOIN json_each(b.tasks) AS t
+        WHERE json_extract(t.value, '$.status') IN ('todo', 'doing')
+          AND length(json_extract(t.value, '$.deadlineTime')) = 5
+          ${activeSession}
+      )
+      SELECT timed_tasks.*, minutes, deadline_at - minutes * 60 AS due_at
+      FROM timed_tasks CROSS JOIN offsets
+      WHERE due_at > ? AND due_at <= ?
+    `, [...(auth ? [timestamp] : []), current - DELIVERY_WINDOW, current])
 
     const results = { sent: 0, expired: 0, failed: 0 }
     // Batasi jumlah koneksi push yang berjalan bersamaan.
     for (let offset = 0; offset < due.length; offset += 10) {
-      await Promise.all(due.slice(offset, offset + 10).map(async ({ endpoint, board_id: board, subscription, due_today: todayCount, due_tomorrow: tomorrowCount }) => {
-        const [claim] = await execute(`
-          UPDATE reminder_subscriptions SET last_sent_on = ?
-          WHERE endpoint = ? AND board_id = ? AND (last_sent_on IS NULL OR last_sent_on < ?)
-          RETURNING endpoint
-        `, [today, endpoint, board, today])
-        if (!claim) return
-
-        const body = [
-          todayCount && `${todayCount} tugas jatuh tempo hari ini.`,
-          tomorrowCount && `${tomorrowCount} tugas jatuh tempo besok.`,
-        ].filter(Boolean).join(' ')
-        try {
-          const target = readSubscription(JSON.parse(subscription))
-          if (!target) throw new Error('Langganan pengingat tidak valid')
-          await send(target, JSON.stringify({ body, date: today }), {
-            vapidDetails: { publicKey, privateKey, subject },
-            TTL: 3 * 60 * 60,
-            timeout: 5000,
-            topic: `tenggat-${today}`,
-          })
-          results.sent += 1
-        } catch (error) {
-          if (error.statusCode === 404 || error.statusCode === 410) {
-            await execute('DELETE FROM reminder_subscriptions WHERE endpoint = ? AND board_id = ?', [endpoint, board])
-            results.expired += 1
-          } else {
-            await execute('UPDATE reminder_subscriptions SET last_sent_on = NULL WHERE endpoint = ? AND board_id = ? AND last_sent_on = ?', [endpoint, board, today])
-            results.failed += 1
-          }
-        }
-      }))
+      await Promise.all(due.slice(offset, offset + 10).map((item) => deliver(item, results)))
     }
     return json(results, results.failed ? 502 : 200)
   }

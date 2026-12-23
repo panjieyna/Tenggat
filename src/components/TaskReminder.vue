@@ -89,7 +89,7 @@ async function toggleReminder() {
 <template>
   <button class="text-btn" type="button" aria-haspopup="dialog" @click="showSettings">Pengingat</button>
   <ModalShell v-if="open" title="Pengingat tenggat" @close="open = false">
-    <p>Setiap pagi (WIB), Tenggat mengirim ringkasan tugas aktif yang jatuh tempo hari ini atau besok.</p>
+    <p>Tenggat mengirim pengingat 1 jam, 30 menit, 20 menit, 10 menit, dan 5 menit sebelum jam pengumpulan tugas aktif.</p>
     <p v-if="message" class="reminder-status" role="status">{{ message }}</p>
     <p v-else-if="busy" class="reminder-status" role="status">Memproses pengingat…</p>
     <p v-else-if="ready" class="reminder-status" role="status">

@@ -185,7 +185,7 @@ describe('akun Tenggat', () => {
   it('berhenti mengirim pengingat akun untuk sesi yang sudah keluar', async () => {
     const request = browser()
     await signIn(request, 'with-reminders')
-    await saveTasks(request, [unfinished])
+    await saveTasks(request, [{ ...unfinished, deadlineTime: '09:00' }])
     const subscription = {
       endpoint: 'https://fcm.googleapis.com/fcm/send/test-tenggat-account',
       keys: { p256dh: 'A'.repeat(87), auth: 'A'.repeat(22) },

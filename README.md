@@ -102,18 +102,22 @@ npm exec -- web-push generate-vapid-keys --json
 node -p "require('node:crypto').randomBytes(32).toString('hex')"
 ```
 
-Tambahkan variabel berikut di **Vercel → Settings → Environment Variables** untuk **Production**.
+Tambahkan variabel berikut di **Vercel → Environment Variables** untuk **Production**. Jika sudah memiliki file konfigurasi pengingat, impor melalui **Import .env**.
 
 | Variabel | Nilai |
 | --- | --- |
 | `WEB_PUSH_PUBLIC_KEY` | `publicKey` dari keluaran perintah pertama |
 | `WEB_PUSH_PRIVATE_KEY` | `privateKey` dari keluaran perintah pertama. Simpan sebagai Secret. |
-| `WEB_PUSH_SUBJECT` | Alamat kontakmu, misalnya `mailto:nama@example.com` |
+| `WEB_PUSH_SUBJECT` | URL Tenggat atau alamat kontak, misalnya `mailto:nama@example.com` |
 | `CRON_SECRET` | String acak dari perintah kedua. Simpan sebagai Secret. |
 
-Deploy ulang setelah variabel tersimpan, lalu buka **Pengingat → Aktifkan pengingat** dan berikan izin di HP. Di iPhone, buka Tenggat di Safari dan pilih **Bagikan → Tambahkan ke Layar Utama**, lalu buka dari ikon Tenggat untuk mengaktifkan pengingat. Jika papan dari ikon terlihat kosong, ekspor daftar tugas dari Safari lalu impor ke papan tersebut. [Web Push di iPhone](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+Deploy commit terbaru di Vercel setelah variabel tersimpan. Kemudian buka **Workers & Pages** di Cloudflare dan buat Worker bernama `tenggat-reminders`. Ganti kode awal di **Edit code** dengan isi [cloudflare/worker.js](cloudflare/worker.js), lalu deploy. [Panduan Cloudflare Workers](https://developers.cloudflare.com/workers/get-started/dashboard/)
 
-Jadwal di `vercel.json` mengecek tugas aktif pada pukul 08.00 WIB. Pada Vercel Hobby, pengecekan dapat dijalankan antara 08.00 dan 08.59 WIB. Setiap perangkat yang sudah mengizinkan notifikasi menerima satu ringkasan pada hari dengan tenggat hari ini atau besok. [Batas Cron Vercel](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing)
+1. Di **Settings → Variables and Secrets**, tambahkan **Secret** bernama `CRON_SECRET` dengan nilai yang sama seperti di Vercel. [Secret Cloudflare](https://developers.cloudflare.com/workers/configuration/secrets/#via-the-dashboard)
+2. Di **Settings → Triggers → Cron Triggers**, tambahkan ekspresi `* * * * *` untuk memeriksa tenggat setiap menit. Jadwal baru dapat memerlukan hingga 15 menit untuk aktif. [Cron Trigger Cloudflare](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+3. Buka **Pengingat → Aktifkan pengingat** di HP, lalu berikan izin. Di iPhone, buka Tenggat di Safari, pilih **Bagikan → Tambahkan ke Layar Utama**, lalu buka dari ikon Tenggat. Gunakan akun yang sama untuk membuka papan yang sudah tersinkron. [Web Push di iPhone](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+
+Tenggat mengirim pengingat 60, 30, 20, 10, dan 5 menit sebelum jam pengumpulan (WIB) untuk tugas aktif yang memiliki jam. Pengiriman yang sedikit terlambat masih dapat dicoba dalam jendela dua menit. Untuk menguji, tambahkan tugas dengan jam tenggat 12 menit dari sekarang setelah Cron Trigger aktif. Harapkan pengingat dengan waktu tersisa sekitar 10 dan 5 menit.
 
 ### Server Bun dengan volume persisten
 
