@@ -47,9 +47,11 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
     check('Drag-and-drop memindahkan kartu', page.locator('.column--doing .card', has_text='Implementasi fitur ekspor data').count()==1)
 
-    # tombol panah
-    page.locator('.column--doing .card', has_text='Implementasi fitur ekspor data').get_by_label('Pindahkan ke kolom berikutnya').click()
-    check('Tombol panah memindahkan ke Selesai', page.locator('.column--done .card', has_text='Implementasi fitur ekspor data').count()==1)
+    # tombol status
+    page.locator('.column--doing .card', has_text='Implementasi fitur ekspor data').get_by_role('button', name='Tandai selesai').click()
+    completed_card = page.locator('.column--done .card', has_text='Implementasi fitur ekspor data')
+    completed_card.wait_for()
+    check('Tombol status memindahkan ke Selesai', completed_card.count()==1)
 
     # filter
     page.fill('#q','proposal')

@@ -18,16 +18,16 @@ describe('TaskCard', () => {
     expect(w.text()).toContain('Selesai')
     expect(w.classes()).toContain('card--done')
   })
-  it('memancarkan event geser dan hapus', async () => {
+  it('memancarkan tujuan status dan tindakan hapus', async () => {
     const w = mount(TaskCard, { props: { task, today } })
-    await w.find('[aria-label="Pindahkan ke kolom berikutnya"]').trigger('click')
-    expect(w.emitted('shift')[0]).toEqual([1])
+    await w.findAll('.card__status-actions button').find((button) => button.text() === 'Tandai selesai').trigger('click')
+    expect(w.emitted('change-status')).toEqual([['done']])
     await w.findAll('.text-btn')[1].trigger('click')
     expect(w.emitted('remove')).toHaveLength(1)
   })
-  it('menonaktifkan tombol geser di batas kolom', () => {
-    const w = mount(TaskCard, { props: { task: { ...task, status: 'todo' }, today } })
-    expect(w.find('[aria-label="Pindahkan ke kolom sebelumnya"]').attributes('disabled')).toBeDefined()
+  it('menonaktifkan tindakan status ketika perubahan belum bisa disimpan', () => {
+    const w = mount(TaskCard, { props: { task: { ...task, status: 'todo' }, today, disabled: true } })
+    expect(w.findAll('.card__status-actions button').every((button) => button.element.disabled)).toBe(true)
   })
 })
 

@@ -55,7 +55,6 @@ p { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .muted { color: var(--muted); font-weight: 400; }
-.spacer { flex: 1; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: -999px; top: 0; background: var(--brand); color: var(--on-brand); padding: 0.5rem 1rem; z-index: 100; }
 .skip:focus { left: 0; }
@@ -187,6 +186,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .count { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; min-width: 1.8rem; text-align: center; font-size: 0.85rem; font-weight: 600; padding: 0.1rem 0.5rem; }
 .column__body { display: grid; gap: 0.75rem; min-height: 4rem; }
 .column__empty { color: var(--muted); font-size: 0.9rem; padding: 0.5rem 0.25rem; }
+.column__drag-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .column__drag-hint { display: inline; }
+}
 
 /* Card */
 .card { background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px; padding: 0.85rem; display: grid; gap: 0.5rem; cursor: grab; }
@@ -209,7 +212,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .due--overdue strong { color: var(--danger); }
 .due--soon strong { color: var(--soon); }
 .due--done strong { color: var(--ok); }
-.card__actions { display: flex; gap: 0.35rem; align-items: center; margin-top: 0.25rem; }
+.card__actions { display: grid; gap: 0.25rem; margin-top: 0.25rem; padding-top: 0.625rem; border-top: 1px solid var(--line); }
+.card__status-actions, .card__edit-actions { display: flex; gap: 0.5rem; }
+.card__status-actions .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding-inline: 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+.card__edit-actions { justify-content: flex-end; }
+.card__edit-actions .text-btn { min-height: 2.75rem; }
 
 /* Empty / notices */
 .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); padding: 2.5rem 1.5rem; text-align: center; display: grid; gap: 0.75rem; justify-items: center; }

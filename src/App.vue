@@ -4,6 +4,7 @@ import { useTasks, COLUMNS } from './composables/useTasks.js'
 import { useTheme } from './composables/useTheme.js'
 import { logout, mergeGuestTasks, notifyIdentityChange, readAccount } from './utils/account.js'
 import { MAX_IMPORT_BYTES } from './utils/storage.js'
+import { STATUS_LABEL } from './utils/validators.js'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import FilterBar from './components/FilterBar.vue'
 import ProfileAvatar from './components/ProfileAvatar.vue'
@@ -74,11 +75,10 @@ async function handleSave({ id, value }) {
   showForm.value = false
   notify(id ? 'Perubahan tugas disimpan.' : 'Tugas ditambahkan.')
 }
-function handleShift({ id, direction }) {
-  return changeTasks('shiftStatus', id, direction)
-}
-function handleDrop({ id, status }) {
-  return changeTasks('setStatus', id, status)
+async function handleStatusChange({ id, status }) {
+  if (await changeTasks('setStatus', id, status)) {
+    notify(status === 'done' ? 'Tugas ditandai selesai.' : `Tugas dipindahkan ke kolom ${STATUS_LABEL[status]}.`)
+  }
 }
 async function toggleArchived(task) {
   const archived = !task.archived
@@ -269,7 +269,8 @@ onBeforeUnmount(() => {
       <p v-if="noResults" class="no-results" role="status">Tidak ada tugas yang cocok dengan filter saat ini.</p>
       <div v-if="hasBoardTasks" id="board" class="board" tabindex="-1">
         <TaskColumn v-for="status in COLUMNS" :key="status" :status="status" :tasks="store.columns.value[status]"
-          :today="store.today.value" :disabled="!canChange" @edit="openEdit" @remove="pendingDelete = $event" @shift="handleShift" @drop-task="handleDrop" />
+          :today="store.today.value" :disabled="!canChange" @edit="openEdit" @remove="pendingDelete = $event"
+          @change-status="handleStatusChange" />
       </div>
       <section v-else id="board" class="empty" tabindex="-1">
         <h2>Semua tugas sudah diarsipkan</h2>

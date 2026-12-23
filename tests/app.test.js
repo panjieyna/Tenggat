@@ -22,7 +22,7 @@ describe('App (integrasi)', () => {
     w.unmount()
   })
 
-  it('alur lengkap: tambah tugas lewat formulir, geser kolom, hapus dengan konfirmasi', async () => {
+  it('alur lengkap: tambah tugas, tandai selesai langsung, buka kembali, dan hapus', async () => {
     const w = mount(App, { attachTo: document.body })
     await w.findAll('button').find((b) => b.text() === 'Tambah tugas').trigger('click')
     const iso = dateInJakarta(new Date(Date.now() + 86_400_000))
@@ -44,8 +44,15 @@ describe('App (integrasi)', () => {
     await flushPromises()
     expect(w.get('.card__due time').attributes('datetime')).toBe(iso)
 
-    await w.find('[aria-label="Pindahkan ke kolom berikutnya"]').trigger('click')
+    await w.findAll('.column--todo .card__status-actions button').find((b) => b.text() === 'Tandai selesai').trigger('click')
+    expect(w.find('.column--done .card').text()).toContain('Uji integrasi')
+    expect(w.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('100')
+
+    const reopen = w.get('.column--done .card__status-actions button')
+    expect(reopen.text()).toBe('Buka kembali')
+    await reopen.trigger('click')
     expect(w.find('.column--doing').text()).toContain('Uji integrasi')
+    expect(w.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('0')
 
     await w.findAll('.text-btn').find((b) => b.text() === 'Hapus').trigger('click')
     expect(w.find('[role="dialog"]').text()).toContain('Hapus tugas?')

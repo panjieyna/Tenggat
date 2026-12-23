@@ -1,14 +1,26 @@
 <script setup>
 import { computed } from 'vue'
 import { daysUntil, deadlineTone, describeDeadline, formatDeadlineID, isDeadlineOverdue } from '../utils/dates.js'
-import { PRIORITY_LABEL } from '../utils/validators.js'
+import { PRIORITY_LABEL, STATUS_LABEL } from '../utils/validators.js'
 
 const props = defineProps({
   task: { type: Object, required: true },
   today: { type: Date, default: () => new Date() },
   disabled: Boolean,
 })
-const emit = defineEmits(['edit', 'remove', 'shift'])
+const emit = defineEmits(['edit', 'remove', 'change-status'])
+
+const statusActions = {
+  todo: [
+    { status: 'doing', label: 'Mulai kerjakan' },
+    { status: 'done', label: 'Tandai selesai' },
+  ],
+  doing: [
+    { status: 'todo', label: STATUS_LABEL.todo },
+    { status: 'done', label: 'Tandai selesai' },
+  ],
+  done: [{ status: 'doing', label: 'Buka kembali' }],
+}
 
 const days = computed(() => daysUntil(props.task.deadline, props.today))
 const overdue = computed(() => isDeadlineOverdue(days.value, props.task.deadlineTime, props.today))
@@ -36,11 +48,15 @@ function onDragStart(event) {
       <time class="muted" :datetime="deadline">{{ formatDeadlineID(task) }}</time>
     </p>
     <div class="card__actions">
-      <button class="icon-btn" type="button" :disabled="disabled || task.status === 'todo'" aria-label="Pindahkan ke kolom sebelumnya" @click="emit('shift', -1)">←</button>
-      <button class="icon-btn" type="button" :disabled="disabled || task.status === 'done'" aria-label="Pindahkan ke kolom berikutnya" @click="emit('shift', 1)">→</button>
-      <span class="spacer" />
-      <button class="text-btn" type="button" :disabled="disabled" @click="emit('edit')">Ubah</button>
-      <button class="text-btn text-btn--danger" type="button" :disabled="disabled" @click="emit('remove')">Hapus</button>
+      <div class="card__status-actions" role="group" aria-label="Ubah status tugas">
+        <button v-for="action in statusActions[task.status]" :key="action.status" class="btn" type="button"
+          :class="action.status === 'done' ? 'btn--primary' : 'btn--ghost'" :disabled="disabled"
+          @click="emit('change-status', action.status)">{{ action.label }}</button>
+      </div>
+      <div class="card__edit-actions">
+        <button class="text-btn" type="button" :disabled="disabled" @click="emit('edit')">Ubah</button>
+        <button class="text-btn text-btn--danger" type="button" :disabled="disabled" @click="emit('remove')">Hapus</button>
+      </div>
     </div>
   </article>
 </template>
