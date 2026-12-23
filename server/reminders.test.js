@@ -19,7 +19,9 @@ const subscription = {
   keys: { p256dh: 'A'.repeat(87), auth: 'A'.repeat(22) },
 }
 const timedTask = { id: 'laporan', title: 'Laporan praktikum', status: 'doing', deadline: '2026-12-23', deadlineTime: '00:30' }
-const firstReminder = Date.parse('2026-12-22T16:30:00Z')
+const deadlineAt = Date.parse('2026-12-23T00:30:00+07:00')
+const minute = 60_000
+const oneHourReminder = deadlineAt - 60 * minute
 let db, boards, api, send, time
 
 beforeEach(() => {
@@ -27,7 +29,7 @@ beforeEach(() => {
   const execute = (sql, args = []) => db.query(sql).all(...args)
   boards = createBoardStore(execute)
   send = mock(async () => {})
-  time = firstReminder
+  time = oneHourReminder
   api = createReminderApi(execute, boards, { env, send, now: () => new Date(time) })
 })
 afterEach(() => db.close())
@@ -47,7 +49,7 @@ function cron(secret) {
 }
 
 describe('pengingat tenggat', () => {
-  it('mengirim lima pengingat sesuai jam WIB, termasuk yang dimulai sehari sebelumnya', async () => {
+  it('mengirim tujuh pengingat sesuai jam WIB, termasuk yang dimulai sehari sebelumnya', async () => {
     await boards.save(boardId(token), 0, JSON.stringify([
       timedTask,
       { ...timedTask, id: 'selesai', status: 'done' },
@@ -56,24 +58,24 @@ describe('pengingat tenggat', () => {
     ]))
     expect((await settings('POST', subscription)).status).toBe(200)
     expect((await cron()).status).toBe(401)
-    time = firstReminder - 60_000
+    time = deadlineAt - 181 * minute
     expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(0)
 
-    time = firstReminder
+    time = deadlineAt - 180 * minute
     const [first, second] = await Promise.all([cron(env.CRON_SECRET), cron(env.CRON_SECRET)])
     const counts = await Promise.all([first.json(), second.json()])
     expect(counts.map(({ sent }) => sent).sort()).toEqual([0, 1])
     expect(send).toHaveBeenCalledTimes(1)
-    for (const passed of [30, 40, 50, 55]) {
-      time = firstReminder + passed * 60_000
+    for (const remaining of [120, 60, 30, 20, 10, 5]) {
+      time = deadlineAt - remaining * minute
       expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(1)
     }
-    time = firstReminder + 60 * 60_000
+    time = deadlineAt
     expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(0)
     const notifications = send.mock.calls.map(([, json]) => JSON.parse(json))
-    expect(notifications.map(({ body }) => body)).toEqual(['1 jam', '30 menit', '20 menit', '10 menit', '5 menit']
+    expect(notifications.map(({ body }) => body)).toEqual(['3 jam', '2 jam', '1 jam', '30 menit', '20 menit', '10 menit', '5 menit']
       .map((lead) => `Laporan praktikum jatuh tempo ${lead} lagi (pukul 00:30 WIB).`))
-    expect(new Set(notifications.map(({ tag }) => tag)).size).toBe(5)
+    expect(new Set(notifications.map(({ tag }) => tag)).size).toBe(7)
   })
 
   it('memisahkan pengiriman per perangkat dan menyesuaikan perubahan pada tugas', async () => {
@@ -82,16 +84,18 @@ describe('pengingat tenggat', () => {
     await boards.save(board, 0, JSON.stringify([timedTask]))
     await settings('POST', subscription)
     await settings('POST', phone)
+    time = deadlineAt - 120 * minute
     send.mockRejectedValueOnce(Object.assign(new Error('Unavailable'), { statusCode: 503 }))
     expect(await (await cron(env.CRON_SECRET)).json()).toEqual({ sent: 1, expired: 0, failed: 1 })
-    time += 60_000
+    time += minute
     expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(1)
+    expect(JSON.parse(send.mock.calls.at(-1)[1]).body).toContain('1 jam 59 menit lagi')
 
     await boards.save(board, 1, JSON.stringify([{ ...timedTask, deadlineTime: '00:35' }]))
-    time = firstReminder + 5 * 60_000
+    time = oneHourReminder + 5 * minute
     expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(2)
     await boards.save(board, 2, JSON.stringify([{ ...timedTask, deadlineTime: '00:35', status: 'done' }]))
-    time = firstReminder + 35 * 60_000
+    time = oneHourReminder + 35 * minute
     expect((await (await cron(env.CRON_SECRET)).json()).sent).toBe(0)
   })
 

@@ -117,7 +117,7 @@ Deploy commit terbaru di Vercel setelah variabel tersimpan. Kemudian buka **Work
 2. Di **Settings → Triggers → Cron Triggers**, tambahkan ekspresi `* * * * *` untuk memeriksa tenggat setiap menit. Jadwal baru dapat memerlukan hingga 15 menit untuk aktif. [Cron Trigger Cloudflare](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 3. Buka **Pengingat → Aktifkan pengingat** di HP, lalu berikan izin. Di iPhone, buka Tenggat di Safari, pilih **Bagikan → Tambahkan ke Layar Utama**, lalu buka dari ikon Tenggat. Gunakan akun yang sama untuk membuka papan yang sudah tersinkron. [Web Push di iPhone](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
 
-Tenggat mengirim pengingat 60, 30, 20, 10, dan 5 menit sebelum jam pengumpulan (WIB) untuk tugas aktif yang memiliki jam. Pengiriman yang sedikit terlambat masih dapat dicoba dalam jendela dua menit. Untuk menguji, tambahkan tugas dengan jam tenggat 12 menit dari sekarang setelah Cron Trigger aktif. Harapkan pengingat dengan waktu tersisa sekitar 10 dan 5 menit.
+Tenggat mengirim pengingat 3 jam, 2 jam, 1 jam, 30 menit, 20 menit, 10 menit, dan 5 menit sebelum jam pengumpulan (WIB) untuk tugas aktif yang memiliki jam. Pengiriman yang sedikit terlambat masih dapat dicoba dalam jendela dua menit. Untuk menguji, tambahkan tugas dengan jam tenggat 12 menit dari sekarang setelah Cron Trigger aktif. Harapkan pengingat dengan waktu tersisa sekitar 10 dan 5 menit.
 
 ### Server Bun dengan volume persisten
 

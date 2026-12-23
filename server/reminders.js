@@ -1,9 +1,9 @@
 import { timingSafeEqual } from 'node:crypto'
 import { sendNotification } from 'web-push'
+import { formatReminderLead, REMINDER_OFFSETS } from '../src/utils/reminderTiming.js'
 import { json } from './api.js'
 import { boardCookieName, boardId, isSameOrigin, readBoardToken } from './boardSession.js'
 
-const REMINDER_OFFSETS = [60, 30, 20, 10, 5]
 const DELIVERY_WINDOW = 120
 const DELIVERY_LEASE = 30
 const HISTORY_RETENTION = 86_400
@@ -98,8 +98,7 @@ export function createReminderApi(execute, boards, {
     `, [id, dueAt, lease, endpoint, board, subscription, revision, ...(auth ? [timestamp] : []), current])
     if (!claim) return
 
-    const minutesLeft = Math.ceil((deadline - current) / 60)
-    const remaining = minutesLeft === 60 ? '1 jam' : `${minutesLeft} menit`
+    const remaining = formatReminderLead(Math.ceil((deadline - current) / 60))
     const tag = `tenggat-${id.slice(0, 24)}`
     try {
       const target = readSubscription(JSON.parse(subscription))

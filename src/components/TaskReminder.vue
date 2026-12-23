@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue'
+import { formatReminderLead, REMINDER_OFFSETS } from '../utils/reminderTiming.js'
 import ModalShell from './ModalShell.vue'
 
 const open = ref(false)
@@ -11,6 +12,7 @@ let registration
 let publicKey
 
 const CONNECTION_ERROR = 'Pengaturan pengingat gagal dimuat atau disimpan. Coba lagi.'
+const reminderSchedule = new Intl.ListFormat('id-ID').format(REMINDER_OFFSETS.map(formatReminderLead))
 
 async function requestReminder(method = 'GET', data) {
   const response = await fetch('/api/reminders', {
@@ -89,7 +91,7 @@ async function toggleReminder() {
 <template>
   <button class="text-btn" type="button" aria-haspopup="dialog" @click="showSettings">Pengingat</button>
   <ModalShell v-if="open" title="Pengingat tenggat" @close="open = false">
-    <p>Tenggat mengirim pengingat 1 jam, 30 menit, 20 menit, 10 menit, dan 5 menit sebelum jam pengumpulan tugas aktif.</p>
+    <p>Tenggat mengirim pengingat {{ reminderSchedule }} sebelum jam pengumpulan tugas aktif.</p>
     <p v-if="message" class="reminder-status" role="status">{{ message }}</p>
     <p v-else-if="busy" class="reminder-status" role="status">Memproses pengingat…</p>
     <p v-else-if="ready" class="reminder-status" role="status">
