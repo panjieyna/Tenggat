@@ -288,8 +288,8 @@ onBeforeUnmount(() => {
   <ProfileDialog v-if="showAccount && accountUser" :user="accountUser"
     :signing-out="accountBusy" :board-busy="sync?.busy.value"
     @close="showAccount = false" @saved="profileSaved" @sign-out="signOut" />
-  <TaskHistory v-if="showHistory" :tasks="store.completedTasks.value" :disabled="!canChange"
-    @toggle-archive="toggleArchived" @close="showHistory = false" />
+  <TaskHistory v-if="showHistory && !pendingDelete" :tasks="store.completedTasks.value" :disabled="!canChange"
+    @toggle-archive="toggleArchived" @remove="pendingDelete = $event" @close="showHistory = false" />
   <TaskForm v-if="showForm" :task="formTask" :courses="store.courses.value" :today="store.today.value"
     :disabled="!canChange" @save="handleSave" @close="showForm = false" />
   <ConfirmDialog v-if="pendingDelete" title="Hapus tugas?" :message="`Tugas “${pendingDelete.title}” akan dihapus permanen.`"

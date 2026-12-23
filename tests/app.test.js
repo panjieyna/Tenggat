@@ -93,6 +93,31 @@ describe('App (integrasi)', () => {
     w.unmount()
   })
 
+  it('menghapus satu tugas yang diarsipkan setelah konfirmasi dan kembali ke riwayat', async () => {
+    const store = useTasks()
+    const { task } = store.addTask({ title: 'Laporan arsip', course: 'Basis Data', deadline: '2099-04-03', status: 'done' })
+    store.setArchived(task.id, true)
+    store.addTask({ title: 'Laporan lain', course: 'Basis Data', deadline: '2099-04-04', status: 'done' })
+    const w = mount(App, { attachTo: document.body })
+
+    await w.get('header button[aria-haspopup="dialog"]').trigger('click')
+    await w.get('[aria-label="Hapus Laporan arsip"]').trigger('click')
+    expect(w.findAll('[role="dialog"]')).toHaveLength(1)
+    expect(w.get('[role="dialog"]').text()).toContain('Laporan arsip')
+    expect(store.tasks.value).toHaveLength(2)
+
+    await w.get('.modal__actions .btn--ghost').trigger('click')
+    await w.get('[role="dialog"][aria-label="Riwayat tugas"]').get('[aria-label="Hapus Laporan arsip"]').trigger('click')
+    await w.get('.btn--danger').trigger('click')
+    await flushPromises()
+
+    const history = w.get('[role="dialog"][aria-label="Riwayat tugas"]')
+    expect(history.text()).toContain('Laporan lain')
+    expect(history.text()).not.toContain('Laporan arsip')
+    expect(store.tasks.value.map((item) => item.title)).toEqual(['Laporan lain'])
+    w.unmount()
+  })
+
   it('menunggu konfirmasi server sebelum menampilkan data baru', async () => {
     let confirmSave
     const sync = createTaskSync(useTasks(), async (path, options) => {

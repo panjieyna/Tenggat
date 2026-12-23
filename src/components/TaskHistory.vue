@@ -6,7 +6,7 @@ defineProps({
   tasks: { type: Array, required: true },
   disabled: Boolean,
 })
-const emit = defineEmits(['toggle-archive', 'close'])
+const emit = defineEmits(['toggle-archive', 'remove', 'close'])
 const dateFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 
 function completionLabel(timestamp) {
@@ -24,11 +24,15 @@ function completionLabel(timestamp) {
           <p>{{ task.course }} · {{ completionLabel(task.completedAt) }}</p>
           <p v-if="task.deadlineTime">Tenggat {{ formatDeadlineID(task) }}</p>
         </div>
-        <button class="text-btn" type="button" :disabled="disabled"
-          :aria-label="`${task.archived ? 'Kembalikan ke papan' : 'Arsipkan'} ${task.title}`"
-          @click="emit('toggle-archive', task)">
-          {{ task.archived ? 'Kembalikan ke papan' : 'Arsipkan' }}
-        </button>
+        <div class="history__actions">
+          <button class="text-btn" type="button" :disabled="disabled"
+            :aria-label="`${task.archived ? 'Kembalikan ke papan' : 'Arsipkan'} ${task.title}`"
+            @click="emit('toggle-archive', task)">
+            {{ task.archived ? 'Kembalikan ke papan' : 'Arsipkan' }}
+          </button>
+          <button class="text-btn text-btn--danger" type="button" :disabled="disabled"
+            :aria-label="`Hapus ${task.title}`" @click="emit('remove', task)">Hapus</button>
+        </div>
       </li>
     </ul>
     <p v-else class="muted">Tugas yang ditandai selesai akan muncul di sini.</p>
@@ -56,4 +60,6 @@ function completionLabel(timestamp) {
 .history__info { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .history__info h3 { font-size: 1rem; }
 .history__info p { margin-top: 0.25rem; color: var(--muted); font-size: 0.875rem; }
+.history__actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.history__actions .text-btn { min-height: 2.75rem; }
 </style>
