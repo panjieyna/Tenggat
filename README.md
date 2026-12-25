@@ -2,7 +2,7 @@
 
 Tenggat adalah aplikasi web satu halaman untuk membantu mahasiswa mencatat tugas kuliah, memantau tenggat, dan melihat progres penyelesaian. Tugas ditampilkan pada papan tiga kolom (Akan dikerjakan, Sedang dikerjakan, Selesai) dengan penanda visual untuk tugas yang mendesak atau terlambat.
 
-**[Buka aplikasi Tenggat](https://tenggat-pi.vercel.app/)**
+**[Buka aplikasi Tenggat](https://tenggat-manage.vercel.app/)**
 
 ## Fitur
 
@@ -80,14 +80,14 @@ Deploy commit terbaru, lalu buka `/api/health` pada domain Vercel. Saat responsn
 ### Login Google dan sinkronisasi perangkat
 
 1. Buka [Google Auth Platform](https://console.cloud.google.com/auth/clients), pilih proyek Google Cloud, lalu siapkan **Branding**, **Audience**, dan akses data untuk `openid`, `email`, serta `profile`. Jika aplikasi masih berstatus **Testing**, tambahkan alamat Google yang akan dipakai ke **Test users**.
-2. Buat OAuth Client bertipe **Web application**. Tambahkan `https://tenggat-pi.vercel.app/api/auth-callback` sebagai **Authorized redirect URI**. Gunakan domain produksi yang sama untuk nilai redirect di Vercel. [Panduan OAuth Google](https://developers.google.com/identity/protocols/oauth2/web-server)
+2. Buat OAuth Client bertipe **Web application**. Tambahkan `https://tenggat-manage.vercel.app/api/auth-callback` sebagai **Authorized redirect URI**. Gunakan domain produksi yang sama untuk nilai redirect di Vercel. [Panduan OAuth Google](https://developers.google.com/identity/protocols/oauth2/web-server)
 3. Atur variabel berikut di **Vercel → Settings → Environment Variables** untuk **Production**.
 
 | Variabel | Nilai |
 | --- | --- |
 | `GOOGLE_CLIENT_ID` | Client ID dari Google Auth Platform |
 | `GOOGLE_CLIENT_SECRET` | Client Secret dari Google Auth Platform. Simpan sebagai Secret. |
-| `GOOGLE_REDIRECT_URI` | `https://tenggat-pi.vercel.app/api/auth-callback` |
+| `GOOGLE_REDIRECT_URI` | `https://tenggat-manage.vercel.app/api/auth-callback` |
 
 Deploy commit terbaru setelah konfigurasi tersimpan. Gunakan Node.js 22.12 atau lebih baru untuk build dan Vercel Functions. Setelah status deployment **Current**, buka **Masuk → Masuk dengan Google**. Ulangi di HP dengan akun yang sama. Papan akun dimuat ulang saat halaman dibuka atau aplikasi kembali terlihat.
 

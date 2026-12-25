@@ -1,7 +1,7 @@
 export default {
   async scheduled(_controller, env) {
     if (!env.CRON_SECRET) throw new Error('CRON_SECRET belum dipasang.')
-    const response = await fetch('https://tenggat-pi.vercel.app/api/reminder-cron', {
+    const response = await fetch('https://tenggat-manage.vercel.app/api/reminder-cron', {
       headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
       redirect: 'error',
       signal: AbortSignal.timeout(25_000),
